@@ -1,0 +1,11 @@
+{
+  "server_url": "http://127.0.0.1:8765",
+  "group_token": "CHANGE_ME_GROUP_TOKEN",
+  "user_id": "owner",
+  "device_name": "",
+  "poll_interval_sec": 60,
+  "idle_debounce_sec": 15,
+  "long_turn_flush_sec": 300,
+  "auto_update": true,
+  "antigravity_dir": ""
+}

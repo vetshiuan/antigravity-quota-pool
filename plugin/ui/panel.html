@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>反重力拼车额度小面板</title>
+<style>
+:root{
+  --bg:var(--color-background-primary,#090d16);
+  --card:var(--color-background-secondary,#111827);
+  --card2:var(--color-background-tertiary,#182235);
+  --txt:var(--color-text-primary,#eef4fa);
+  --dim:var(--color-text-secondary,#94a6ba);
+  --line:var(--color-border-primary,rgba(207,232,247,.14));
+  --p1:#7eb6aa;
+  --p2:#cfe8f7;
+  --ok:var(--color-text-success,#4fd1a5);
+  --warn:var(--color-text-warning,#f1c76e);
+  --bad:var(--color-text-danger,#f26d7d);
+  --font:var(--font-sans,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);font-family:var(--font);font-size:12.5px;line-height:1.45;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.ribbon{height:2px;background:linear-gradient(90deg,transparent,var(--p1) 25%,var(--p2) 55%,#f7e8c8 80%,transparent);opacity:.9}
+.app{padding:11px;display:flex;flex-direction:column;gap:10px;max-width:740px;margin:0 auto}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;
+  box-shadow:0 6px 20px rgba(0,0,0,.16)
+}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.title{font-weight:750;font-size:13.5px;display:flex;align-items:center;gap:7px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line)}
+.badge i{width:7px;height:7px;border-radius:50%;display:inline-block}
+.b-green{color:var(--ok);border-color:rgba(79,209,165,.42);background:rgba(79,209,165,.12)}.b-green i{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.b-yellow{color:var(--warn);border-color:rgba(241,199,110,.44);background:rgba(241,199,110,.12)}.b-yellow i{background:var(--warn);box-shadow:0 0 6px var(--warn)}
+.b-red{color:var(--bad);border-color:rgba(242,109,125,.46);background:rgba(242,109,125,.14)}.b-red i{background:var(--bad);box-shadow:0 0 6px var(--bad)}
+.btns{display:flex;gap:5px;flex-wrap:wrap}
+.btn{
+  appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--txt);
+  border-radius:8px;padding:4px 9px;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;transition:all .15s
+}
+.btn:hover{border-color:var(--p1)}
+.btn.primary{border-color:rgba(126,182,170,.55);background:rgba(126,182,170,.18)}
+.btn.danger{border-color:rgba(242,109,125,.5);background:rgba(242,109,125,.14);color:var(--bad)}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+
+/* 精致双圆环仪表 */
+.rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:9px;margin-top:9px}
+.rcard{display:flex;align-items:center;gap:10px;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:9px 10px}
+.rwrap{position:relative;width:58px;height:58px;flex:none}
+.rwrap svg{width:58px;height:58px;display:block}
+.rcenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.rpct{font-size:13.5px;font-weight:800;line-height:1}
+.rinfo{flex:1;min-width:0}
+.rhead{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.rtitle{font-weight:700;font-size:12px}
+.cd-pill{padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(126,182,170,.16);color:var(--p1);border:1px solid rgba(126,182,170,.35);white-space:nowrap}
+.cd-pill.warn{background:rgba(241,199,110,.15);color:var(--warn);border-color:rgba(241,199,110,.4)}
+.cd-pill.idle{background:var(--card);color:var(--dim);border-color:var(--line)}
+.rburn{font-size:10.5px;color:var(--dim);margin-top:4px;line-height:1.35}
+.rburn.warn{color:var(--warn);font-weight:650}
+.rusd{font-size:10px;color:var(--dim);opacity:.68;margin-top:2px}
+.rsub{font-size:11px;color:var(--dim);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 单人 5h 防撞墙刻度直条胶囊 */
+.qbar-box{margin-top:9px;padding:8px 10px;border-radius:10px;background:var(--card2);border:1px solid var(--line)}
+.qbar-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:6px}
+.qbar-track{position:relative;height:8px;border-radius:999px;background:rgba(255,255,255,.07);overflow:visible}
+.qbar-fill{height:100%;border-radius:999px;width:0%;background:var(--ok);transition:width .35s ease,background .2s ease}
+.qbar-tick{position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:2px;transform:translateX(-1px)}
+.qbar-tick.t50{left:50%;background:var(--warn)}
+.qbar-tick.t75{left:75%;background:var(--bad)}
+.qbar-marks{position:relative;height:13px;margin-top:3px;font-size:9.5px;color:var(--dim)}
+.qbar-marks span{position:absolute;transform:translateX(-50%)}
+
+/* 同步 vs 校准/重置清晰分栏 */
+.actors{display:grid;gap:5px;margin-top:9px}
+.actor{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:9px;background:var(--card2);border:1px solid var(--line);font-size:11.5px}
+.actor .k{color:var(--dim);white-space:nowrap}
+.actor .v{font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 展开式校准/重置/改名面板 */
+.drawer{display:none;margin-top:9px;padding:10px;border-radius:10px;background:var(--card2);border:1px dashed var(--line)}
+.drawer.open{display:block}
+.drawer.danger{border-color:rgba(242,109,125,.5);background:rgba(242,109,125,.08)}
+.drow{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:6px}
+input,select{background:var(--bg);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:5px 8px;font:inherit;font-size:12px;outline:none}
+input:focus,select:focus{border-color:var(--p1)}
+
+.me-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px;margin-top:8px}
+.mini{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:8px 9px}
+.mini .k{font-size:10.5px;color:var(--dim)}
+.mini .v{
+  font-size:16px;font-weight:800;margin-top:2px;
+  background:linear-gradient(180deg,var(--txt) 30%,var(--p1) 145%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent
+}
+.list{display:grid;gap:6px;margin-top:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:9px;background:var(--card2);border:1px solid var(--line)}
+.row.me{border-color:rgba(126,182,170,.55)}
+.alert{padding:8px 10px;border-radius:10px;font-size:11.5px;border:1px solid rgba(241,199,110,.45);background:rgba(241,199,110,.12);color:var(--warn)}
+.dev-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px}
+.pill{padding:1px 7px;border-radius:6px;background:var(--card2);border:1px solid var(--line);font-size:10.5px;color:var(--dim)}
+.sub{font-size:11px;color:var(--dim);margin-top:4px}
+.msg{font-size:11.5px;color:var(--p1);min-height:16px;margin-top:4px}
+.log-item{display:flex;justify-content:space-between;gap:6px;font-size:11px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.log-item:last-child{border-bottom:0}
+.reset-celebrate{
+  display:none;margin-top:9px;padding:9px 11px;border-radius:11px;
+  border:1px solid rgba(79,209,165,.62);
+  background:linear-gradient(135deg,rgba(79,209,165,.20),rgba(247,232,200,.14) 55%,rgba(126,182,170,.16));
+  box-shadow:0 0 18px rgba(79,209,165,.18);
+  align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap
+}
+.reset-celebrate.show{display:flex}
+.reset-celebrate .rc-title{font-weight:800;font-size:12.5px;color:var(--ok);letter-spacing:.01em}
+.reset-celebrate .rc-sub{font-size:11px;color:var(--txt);opacity:.88}
+</style>
+</head>
+<body>
+<div class="ribbon"></div>
+<div class="app">
+  <div id="updateBanner" style="display:none" class="card">
+    <div class="head">
+      <span id="updateBannerTxt" style="font-size:12px;font-weight:650"></span>
+      <button class="btn primary" id="btnUpdateNow">立即升级</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">
+        <span>反重力拼车</span>
+        <span class="badge b-green" id="lightBadge"><i></i><span id="lightTxt">加载中</span></span>
+      </div>
+      <div class="btns">
+        <button class="btn primary" id="btnSync">同步</button>
+        <button class="btn" id="btnCalToggle">校准</button>
+        <button class="btn danger" id="btnResetToggle">重置</button>
+        <button class="btn" id="btnOpenWeb">大看板</button>
+      </div>
+    </div>
+    <div class="sub" id="adviceTxt">正在连接本地采集端与服务端看板…</div>
+
+    <div class="reset-celebrate" id="resetCelebrate">
+      <div>
+        <div class="rc-title">🎉 喜大普奔！额度已于今日重置</div>
+        <div class="rc-sub" id="resetCelebrateSub">--</div>
+      </div>
+      <span class="pill" style="color:var(--ok);border-color:rgba(79,209,165,.45)" id="resetCelebrateWin">100% 满血</span>
+    </div>
+
+    <!-- 校准抽屉 -->
+    <div class="drawer" id="calBox">
+      <div style="font-weight:650;font-size:11.5px">填入 Antigravity 界面当前显示的剩余百分比：</div>
+      <div class="drow">
+        <label>5h%: <input id="in5h" type="number" min="0" max="100" placeholder="76" style="width:72px" /></label>
+        <label>周%: <input id="inWeek" type="number" min="0" max="100" placeholder="76" style="width:72px" /></label>
+        <button class="btn primary" id="btnCalSubmit">提交校准</button>
+      </div>
+      <div style="margin-top:9px;padding-top:8px;border-top:1px dashed var(--line)">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+          <span style="font-size:11.5px;font-weight:650">本机 mgy 自动同步 (仅 Gemini) <span class="pill" id="qaBadge">已关闭</span></span>
+          <div class="btns">
+            <button class="btn" id="btnQaToggle">开启自动</button>
+            <button class="btn primary" id="btnQaNow">读取本机并校准</button>
+          </div>
+        </div>
+        <div class="sub" id="qaDesc">开启后后台每轮自动读取本机 Multigravity (127.0.0.1:58900) 的 Gemini 水位并对齐共享池（默认仅主校准机开启）。</div>
+      </div>
+    </div>
+
+    <!-- 防误触重置抽屉（必须输入“确认”二字） -->
+    <div class="drawer danger" id="resetBox">
+      <div style="font-weight:700;font-size:11.5px;color:var(--bad)">⚠️ 重置剩余额度为 100%（防误操作：请输入「确认」二字）</div>
+      <div class="drow">
+        <select id="selResetWin">
+          <option value="5h">仅重置 5 小时</option>
+          <option value="weekly">仅重置每周</option>
+          <option value="both">全部重置</option>
+        </select>
+        <input id="inResetConfirm" type="text" placeholder="输入：确认" style="width:96px" autocomplete="off" />
+        <button class="btn danger" id="btnResetSubmit" disabled>确认重置</button>
+      </div>
+    </div>
+
+    <!-- 双圆环仪表 -->
+    <div class="rings">
+      <div class="rcard">
+        <div class="rwrap">
+          <svg viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="6" />
+            <circle id="r5h" cx="32" cy="32" r="26" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 164" transform="rotate(-90 32 32)" style="transition:stroke-dasharray .4s ease" />
+          </svg>
+          <div class="rcenter"><span class="rpct mono" id="p5h">--%</span></div>
+        </div>
+        <div class="rinfo">
+          <div class="rhead">
+            <span class="rtitle">5 小时工作池</span>
+            <span class="cd-pill idle mono" id="cd5h">--</span>
+          </div>
+          <div class="rburn" id="burn5h">--</div>
+          <div class="rusd mono" id="m5h">--</div>
+        </div>
+      </div>
+
+      <div class="rcard">
+        <div class="rwrap">
+          <svg viewBox="0 0 64 64">
+            <circle cx="32" cy="32" r="26" fill="none" stroke="var(--line)" stroke-width="6" />
+            <circle id="rWk" cx="32" cy="32" r="26" fill="none" stroke="var(--ok)" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 164" transform="rotate(-90 32 32)" style="transition:stroke-dasharray .4s ease" />
+          </svg>
+          <div class="rcenter"><span class="rpct mono" id="pWk">--%</span></div>
+        </div>
+        <div class="rinfo">
+          <div class="rhead">
+            <span class="rtitle">7 天周天花板</span>
+            <span class="cd-pill idle mono" id="cdWk">--</span>
+          </div>
+          <div class="rburn" id="burnWk">--</div>
+          <div class="rusd mono" id="mWk">--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单人 5h 防撞墙刻度直条胶囊 -->
+    <div class="qbar-box" id="me5hBarBox">
+      <div class="qbar-top">
+        <span>我的近 5h 占用红线</span>
+        <span class="mono" id="me5hBarTxt">0.0% · 距 50% 常规线充裕</span>
+      </div>
+      <div class="qbar-track">
+        <div class="qbar-fill" id="me5hBarFill"></div>
+        <div class="qbar-tick t50" id="me5hTick50" title="50% 常规线"></div>
+        <div class="qbar-tick t75" id="me5hTick75" title="75% 报备红线"></div>
+      </div>
+      <div class="qbar-marks mono">
+        <span style="left:0%;transform:none">0%</span>
+        <span id="me5hMark50" style="left:50%;color:var(--warn)">50%常规</span>
+        <span id="me5hMark75" style="left:75%;color:var(--bad)">75%红线</span>
+        <span style="right:0;transform:none">100%</span>
+      </div>
+    </div>
+
+    <!-- 清晰区分谁同步 vs 谁校准/重置 -->
+    <div class="actors">
+      <div class="actor"><span class="k">📡 最近同步</span><span class="v" id="pActSync">--</span></div>
+      <div class="actor"><span class="k">🎯 最近校准</span><span class="v" id="pActCal">--</span></div>
+      <div class="actor"><span class="k">↺ 最近重置</span><span class="v" id="pActReset">--</span></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:6px">
+      <button class="btn" id="btnLogsToggle" style="font-size:11px;padding:2px 8px">动态记录 ▾</button>
+    </div>
+    <div class="drawer" id="logsBox"></div>
+  </div>
+
+  <div id="alertsWrap"></div>
+
+  <div class="card">
+    <div class="head">
+      <div class="title">本月预估与全组排行</div>
+      <span class="pill mono" id="monthTag">--</span>
+    </div>
+    <div class="me-grid">
+      <div class="mini"><div class="k">我的预估应付</div><div class="v mono" id="meCny">--</div></div>
+      <div class="mini"><div class="k">我的 5h 占比 (≤50%)</div><div class="v mono" id="me5hPct">--</div></div>
+      <div class="mini"><div class="k">我的等效 API</div><div class="v mono" id="meUsd">--</div></div>
+      <div class="mini"><div class="k">全组总 Token</div><div class="v mono" id="allTok">--</div></div>
+    </div>
+    <div class="drawer" id="memRenameBox">
+      <div style="font-size:11.5px;font-weight:650" id="memRenameLabel">修改成员显示名：</div>
+      <div class="drow">
+        <input id="inMemName" type="text" placeholder="如：车长 / 老王" style="flex:1;min-width:120px" />
+        <button class="btn primary" id="btnMemRenameSave">保存</button>
+        <button class="btn" id="btnMemRenameCancel">取消</button>
+      </div>
+    </div>
+    <div class="list" id="memberList"></div>
+  </div>
+
+  <div class="card">
+    <div class="dev-line">
+      <span>本机设备：<b id="devNameTxt">--</b> <span class="mono" style="color:var(--dim)">(<span id="devId" style="cursor:pointer" title="点击复制">--</span>)</span></span>
+      <div style="display:flex;align-items:center;gap:5px">
+        <button class="btn" id="btnRenameToggle">改名</button>
+        <button class="btn" id="btnCheckUpdate">检查更新</button>
+        <span class="pill" id="parserTag">--</span>
+      </div>
+    </div>
+    <div class="drawer" id="renameBox">
+      <div class="drow" style="margin-top:0">
+        <input id="inDevName" type="text" placeholder="如：车长主力本" style="flex:1;min-width:130px" />
+        <button class="btn primary" id="btnRenameSave">保存名称</button>
+      </div>
+    </div>
+    <div class="sub" id="localMeta">采集器版本 -- · 待补传 0 条</div>
+    <div id="myDevsWrap" style="display:none;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)">
+      <div style="font-size:11px;color:var(--dim);margin-bottom:4px">我名下的设备（账单已合并，设备分开统计）：</div>
+      <div id="myDevsList" style="display:grid;gap:4px"></div>
+    </div>
+    <div class="msg" id="statusMsg"></div>
+  </div>
+
+  <div class="card" id="ttCard" style="display:none">
+    <div class="head">
+      <div class="title">
+        <span>对话标题自动中文化</span>
+        <span class="pill" id="ttBadge">默认关闭</span>
+      </div>
+      <div class="btns">
+        <button class="btn" id="btnTtToggle">开启自动</button>
+        <button class="btn" id="btnTtCfgToggle">设置</button>
+        <button class="btn primary" id="btnTtBatch">翻译存量</button>
+      </div>
+    </div>
+    <div class="sub" id="ttDesc">每轮结束时若标题为纯英文，由硅基流动 DeepSeek-V3.2 自动改名为中文。</div>
+    <div class="drawer" id="ttCfgBox">
+      <div class="drow" style="margin-top:0">
+        <label style="flex:1;min-width:170px">API Key: <input id="inTtKey" type="password" placeholder="留空保留当前 Key" style="width:100%;margin-top:3px" autocomplete="off" /></label>
+        <label style="flex:1;min-width:150px">模型: <input id="inTtModel" type="text" placeholder="deepseek-ai/DeepSeek-V3.2" style="width:100%;margin-top:3px" /></label>
+      </div>
+      <div class="drow">
+        <label style="flex:1;min-width:190px">API Base: <input id="inTtBase" type="text" placeholder="https://api.siliconflow.cn/v1" style="width:100%;margin-top:3px" /></label>
+        <button class="btn primary" id="btnTtSave" style="align-self:flex-end">保存设置</button>
+      </div>
+    </div>
+    <div class="msg" id="ttMsg"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let LAST_STATE = null;
+  let RPC_ID = 1;
+  let MEM_RENAME_UID = '';
+  const PENDING = new Map();
+
+  function fmtTok(n){
+    n = Number(n || 0);
+    if (n >= 1e9) return (n/1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+    return String(Math.round(n));
+  }
+  function fmtDur(sec){
+    sec = Math.max(0, Math.floor(Number(sec || 0)));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}d${h}h`;
+    return h > 0 ? `${h}h${m}m` : `${m}m`;
+  }
+  function fmtRel(ts){
+    if (!ts) return '未记录';
+    const d = Math.max(0, Math.floor(Date.now()/1000 - ts));
+    if (d < 60) return d + '秒前';
+    if (d < 3600) return Math.floor(d/60) + '分钟前';
+    if (d < 86400) return Math.floor(d/3600) + '小时前';
+    return Math.floor(d/86400) + '天前';
+  }
+  function cmpVer(a, b){
+    const pa = String(a || '').match(/\d+/g) || [0];
+    const pb = String(b || '').match(/\d+/g) || [0];
+    const n = Math.max(pa.length, pb.length);
+    for (let i = 0; i < n; i++) {
+      const va = Number(pa[i] || 0), vb = Number(pb[i] || 0);
+      if (va !== vb) return va > vb ? 1 : -1;
+    }
+    return 0;
+  }
+  function setMsg(t){ $('statusMsg').textContent = t || ''; }
+
+  function applyHostContext(ctx){
+    if (!ctx) return;
+    if (ctx.theme) document.documentElement.setAttribute('data-theme', ctx.theme);
+    const vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === 'object') {
+      Object.keys(vars).forEach(k => { if (k.startsWith('--')) document.documentElement.style.setProperty(k, vars[k]); });
+    }
+  }
+
+  function rpcRequest(method, params){
+    const id = RPC_ID++;
+    return new Promise((resolve, reject) => {
+      PENDING.set(id, {resolve, reject});
+      window.parent.postMessage({jsonrpc: '2.0', id, method, params: params || {}}, '*');
+      setTimeout(() => { if (PENDING.has(id)) { PENDING.delete(id); reject(new Error('MCP 超时: ' + method)); } }, 20000);
+    });
+  }
+  function rpcNotify(method, params){ window.parent.postMessage({jsonrpc: '2.0', method, params: params || {}}, '*'); }
+  async function callServerTool(name, args){
+    const res = await rpcRequest('tools/call', {name, arguments: args || {}});
+    return res && res.structuredContent ? res.structuredContent : res;
+  }
+
+  function setMiniRing(elId, pct, level){
+    const C = 2 * Math.PI * 26;
+    const col = level === 'green' ? 'var(--ok)' : (level === 'yellow' ? 'var(--warn)' : 'var(--bad)');
+    const el = $(elId);
+    el.setAttribute('stroke', col);
+    el.setAttribute('stroke-dasharray', `${(Math.max(0, Math.min(100, pct))/100*C).toFixed(1)} ${C.toFixed(1)}`);
+  }
+
+  function render(payload){
+    LAST_STATE = payload;
+    const local = payload.local || {};
+    renderTitleTranslate(payload.title_translate);
+    renderQuotaAutoSync(local.quota_auto_sync);
+    $('devId').textContent = local.device_id || '--';
+    const d0 = payload.dashboard;
+    const srvDev = d0 && (d0.devices || []).find(x => x.device_id === local.device_id);
+    $('devNameTxt').textContent = (srvDev && srvDev.device_name) || local.device_name || '--';
+    const srcTag = Array.isArray(local.sources) && local.sources.length ? local.sources.join('+') : 'app';
+    $('parserTag').textContent = (local.parser_mode === 'transcript_fallback' ? '降级' : 'db') + ' · ' + srcTag;
+    $('localMeta').textContent = `v${local.client_version || '--'} · 上次同步 ${fmtRel(local.last_sync_ts)} · 待补传 ${local.pending_count || 0} 条 · 自动升级`;
+
+    const UI_VER = '1.4.4';
+    const ub = $('updateBanner');
+    const upSt = payload.update_status || {};
+    const prel = d0 && (d0.plugin_release || d0.client_release);
+    if (upSt.updated && upSt.new_version && cmpVer(upSt.new_version, local.client_version || '0') > 0) {
+      ub.style.display = 'block';
+      $('updateBannerTxt').textContent = `⏳ 已下载 v${upSt.new_version}，正在自动热重启插件服务…`;
+      $('btnUpdateNow').style.display = 'none';
+      scheduleAutoRestartPoll(upSt.new_version);
+    } else if (prel && prel.version && local.client_version && cmpVer(prel.version, local.client_version) > 0) {
+      ub.style.display = 'block';
+      $('updateBannerTxt').textContent = `发现新版 v${prel.version}（当前 v${local.client_version}）`;
+      $('btnUpdateNow').style.display = 'inline-block';
+    } else if (local.client_version && cmpVer(local.client_version, UI_VER) > 0) {
+      ub.style.display = 'block';
+      $('updateBannerTxt').textContent = `✅ 后台服务已自动热重启至 v${local.client_version}（点击立即刷新界面）`;
+      $('btnUpdateNow').textContent = '刷新界面';
+      $('btnUpdateNow').dataset.reloadUi = '1';
+      $('btnUpdateNow').style.display = 'inline-block';
+    } else {
+      ub.style.display = 'none';
+      delete $('btnUpdateNow').dataset.reloadUi;
+    }
+
+    if (!payload.configured || !payload.dashboard) {
+      $('lightBadge').className = 'badge b-yellow';
+      $('lightTxt').textContent = payload.configured ? '离线/待连' : '未配置';
+      $('adviceTxt').textContent = payload.error || '请先完成 client_config.json 配置。';
+      return;
+    }
+
+    const d = payload.dashboard;
+    const q = d.quota;
+    $('lightBadge').className = 'badge b-' + q.overall_light.level;
+    $('lightTxt').textContent = q.overall_light.label;
+    $('adviceTxt').textContent = `${q.tier_name} · ${q.overall_light.advice}`;
+
+    function renderWindowCard(win, pctId, ringId, cdId, burnId, usdId, idleText) {
+      const pct = Number(win.remaining_pct || 0);
+      $(pctId).textContent = pct.toFixed(0) + '%';
+      setMiniRing(ringId, pct, win.light.level);
+      $(usdId).textContent = `等效 $${Number(win.window_usd || 0).toFixed(2)} / $${Number(win.pool_capacity_usd || 0).toFixed(0)}`;
+
+      const cdEl = $(cdId);
+      if (win.mode === 'idle_full') {
+        cdEl.textContent = '满血待机';
+        cdEl.className = 'cd-pill idle mono';
+      } else if (win.cycle_active && win.refresh_in_sec > 0) {
+        cdEl.textContent = `${fmtDur(win.refresh_in_sec)} 后重置`;
+        cdEl.className = 'cd-pill' + (win.light.level === 'yellow' || win.light.level === 'red' ? ' warn' : '') + ' mono';
+      } else {
+        cdEl.textContent = win.mode === 'reset' ? '已重置' : (win.refresh_at_str || '运行中');
+        cdEl.className = 'cd-pill mono';
+      }
+
+      const burnEl = $(burnId);
+      const br = win.burn_rate;
+      if (win.mode === 'idle_full') {
+        burnEl.textContent = idleText;
+        burnEl.className = 'rburn';
+      } else if (pct <= 0) {
+        burnEl.textContent = '已触及限额，等待重置';
+        burnEl.className = 'rburn warn';
+      } else if (br && br.pct_per_hour >= 0.05 && br.runway_hours != null) {
+        const rwTxt = br.runway_hours >= 24 ? `${(br.runway_hours / 24).toFixed(1)}d` : `${br.runway_hours.toFixed(1)}h`;
+        if (br.will_exhaust_before_reset) {
+          burnEl.textContent = `-${br.pct_per_hour.toFixed(1)}%/h · 预计可用 ${rwTxt}（⚠️ 重置前将耗尽，建议切 Hydrogen）`;
+          burnEl.className = 'rburn warn';
+        } else {
+          burnEl.textContent = `-${br.pct_per_hour.toFixed(1)}%/h · 预计可用 ${rwTxt}（可撑到重置）`;
+          burnEl.className = 'rburn';
+        }
+      } else {
+        burnEl.textContent = win.refresh_at_str ? `当前消耗平稳 · ${win.refresh_at_str} 重置` : '当前消耗平稳';
+        burnEl.className = 'rburn';
+      }
+    }
+
+    renderWindowCard(q.five_hour, 'p5h', 'r5h', 'cd5h', 'burn5h', 'm5h', '满血待机 · 用后开始 5h 计时');
+    renderWindowCard(q.weekly, 'pWk', 'rWk', 'cdWk', 'burnWk', 'mWk', '满血待机 · 用后开始 7 天计时');
+
+    const act = d.activity || {};
+    $('pActSync').textContent = act.last_sync ? `${act.last_sync.label} · ${fmtRel(act.last_sync.ts)}` : '暂无';
+    if (act.last_calibration) {
+      const wp = [];
+      if (act.last_calibration.windows['5h'] != null) wp.push(`5h=${act.last_calibration.windows['5h']}%`);
+      if (act.last_calibration.windows['weekly'] != null) wp.push(`周=${act.last_calibration.windows['weekly']}%`);
+      $('pActCal').textContent = `${act.last_calibration.label} (${wp.join('/')}) · ${fmtRel(act.last_calibration.ts)}`;
+    } else {
+      $('pActCal').textContent = '暂无';
+    }
+    if (act.last_reset) {
+      const wp = [];
+      if (act.last_reset.windows['5h'] != null) wp.push('5h');
+      if (act.last_reset.windows['weekly'] != null) wp.push('周');
+      $('pActReset').textContent = `${act.last_reset.label} (${wp.join('+')}) · ${fmtRel(act.last_reset.ts)}`;
+      const ageSec = Math.floor(Date.now() / 1000) - Number(act.last_reset.ts || 0);
+      if (ageSec >= 0 && ageSec <= 43200) {
+        $('resetCelebrate').classList.add('show');
+        $('resetCelebrateSub').textContent = `${act.last_reset.label} · ${wp.join('+') || '额度'} 已刷新（${fmtRel(act.last_reset.ts)}）`;
+        $('resetCelebrateWin').textContent = `${wp.join('+')} · 100%`;
+      } else {
+        $('resetCelebrate').classList.remove('show');
+      }
+    } else {
+      $('pActReset').textContent = '尚未重置';
+      $('resetCelebrate').classList.remove('show');
+    }
+
+    const logs = (act.recent_logs || []).slice(0, 6);
+    $('logsBox').innerHTML = logs.length
+      ? logs.map(it => `<div class="log-item"><span><b>[${it.action==='reset'?'重置':(it.action==='calibrate'?'校准':'同步')}]</b> ${esc(it.label)} · ${esc(it.detail)}</span><span class="mono" style="color:var(--dim)">${fmtRel(it.ts)}</span></div>`).join('')
+      : '<div class="sub">暂无动态记录</div>';
+
+    $('alertsWrap').innerHTML = (d.alerts || []).slice(0, 5).map(a => `<div class="alert">${esc(a.message)}</div>`).join('');
+
+    const b = d.billing;
+    $('monthTag').textContent = b.month;
+    $('allTok').textContent = fmtTok(b.total_tokens);
+    const myUid = (srvDev && srvDev.user_id) || local.user_id;
+    const me = (d.members || []).find(m => m.user_id === myUid);
+    $('meCny').textContent = me ? ('¥' + me.total_cny.toFixed(2)) : '--';
+    $('meUsd').textContent = me ? ('$' + me.api_usd.toFixed(2)) : '--';
+    const me5 = me ? Number(me.five_hour_share_pct || 0) : 0;
+    $('me5hPct').textContent = me ? (me5.toFixed(1) + '%') : '--';
+    const warn5 = Math.max(1, Number(q.member_5h_warn_pct || 50));
+    const lim5 = Math.max(warn5, Number(q.member_5h_limit_pct || 75));
+    const fillEl = $('me5hBarFill');
+    fillEl.style.width = Math.max(0, Math.min(100, me5)).toFixed(1) + '%';
+    fillEl.style.background = me5 >= lim5 ? 'var(--bad)' : (me5 >= warn5 ? 'var(--warn)' : 'var(--ok)');
+    $('me5hTick50').style.left = warn5 + '%';
+    $('me5hTick75').style.left = lim5 + '%';
+    $('me5hMark50').style.left = warn5 + '%';
+    $('me5hMark50').textContent = `${warn5.toFixed(0)}%常规`;
+    $('me5hMark75').style.left = lim5 + '%';
+    $('me5hMark75').textContent = `${lim5.toFixed(0)}%红线`;
+    $('me5hBarTxt').textContent = me5 >= lim5
+      ? `${me5.toFixed(1)}% · 已达 ${lim5.toFixed(0)}% 红线！请错峰`
+      : (me5 >= warn5 ? `${me5.toFixed(1)}% · 已超 ${warn5.toFixed(0)}% 常规线` : `${me5.toFixed(1)}% · 安全充裕（距 ${warn5.toFixed(0)}% 线）`);
+
+    const myDevsWrap = $('myDevsWrap');
+    if (me && Array.isArray(me.devices) && me.devices.length > 0) {
+      myDevsWrap.style.display = 'block';
+      $('myDevsList').innerHTML = me.devices.map(dv => {
+        const isSelf = dv.device_id === local.device_id;
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;padding:4px 7px;border-radius:7px;background:var(--card2);border:1px solid ${isSelf?'rgba(126,182,170,.45)':'var(--line)'}">
+          <span><b>${esc(dv.device_name)}</b>${isSelf ? ' <span class="pill">本机</span>' : ''} <span class="mono" style="color:var(--dim)">(${esc(dv.device_id)})</span></span>
+          <span class="mono">${dv.month_calls}次 · ${fmtTok(dv.month_tokens)} · $${Number(dv.month_api_usd||0).toFixed(2)}</span>
+        </div>`;
+      }).join('');
+    } else {
+      myDevsWrap.style.display = 'none';
+    }
+
+    const sorted = (d.members || []).slice().sort((a, c) => (c.api_usd - a.api_usd) || (c.total_tokens - a.total_tokens));
+    $('memberList').innerHTML = sorted.map(m => {
+      const isMe = (me && m.user_id === me.user_id) || m.user_id === myUid;
+      const p5 = Number(m.five_hour_share_pct || 0);
+      const st5 = m.five_hour_status || 'ok';
+      const p5Style = st5 === 'limit' ? 'color:var(--bad);border-color:rgba(242,109,125,.5)' : (st5 === 'warn' ? 'color:var(--warn);border-color:rgba(241,199,110,.5)' : '');
+      return `
+      <div class="row ${isMe ? 'me' : ''}">
+        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
+          <b>${esc(m.display_name)}</b>
+          ${isMe ? '<span class="pill">我</span>' : ''}
+          ${m.device_count > 1 ? `<span class="pill">${m.device_count}台设备</span>` : ''}
+          <button class="btn" style="padding:1px 6px;font-size:10.5px" data-mr-uid="${esc(m.user_id)}" data-mr-name="${esc(m.display_name)}">改名</button>
+          ${p5 > 0 ? `<span class="pill mono" style="${p5Style}">5h ${p5.toFixed(1)}%</span>` : ''}
+          <span class="sub" style="margin-top:0">${m.calls > 0 ? (fmtTok(m.total_tokens) + ' tok') : '待接入 · 0 tok'}</span>
+        </div>
+        <div class="mono" style="text-align:right">
+          <b>¥${m.total_cny.toFixed(2)}</b>
+          <span class="sub" style="margin-left:6px">$${m.api_usd.toFixed(2)}</span>
+        </div>
+      </div>
+    `;}).join('');
+    $('memberList').querySelectorAll('[data-mr-uid]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        MEM_RENAME_UID = btn.dataset.mrUid;
+        $('memRenameLabel').textContent = `修改成员 (${MEM_RENAME_UID}) 的显示名称：`;
+        $('inMemName').value = btn.dataset.mrName || '';
+        $('memRenameBox').classList.add('open');
+        $('inMemName').focus();
+      });
+    });
+  }
+
+  window.addEventListener('message', ev => {
+    const msg = ev.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.id != null && (Object.prototype.hasOwnProperty.call(msg, 'result') || Object.prototype.hasOwnProperty.call(msg, 'error'))) {
+      const p = PENDING.get(msg.id);
+      if (p) { PENDING.delete(msg.id); if (msg.error) p.reject(new Error(msg.error.message || 'RPC error')); else p.resolve(msg.result); }
+      return;
+    }
+    if (msg.method === 'ping' && msg.id != null) { window.parent.postMessage({jsonrpc: '2.0', id: msg.id, result: {}}, '*'); return; }
+    if (msg.method === 'ui/notifications/host-context-changed') { applyHostContext(msg.params); return; }
+    if (msg.method === 'ui/notifications/tool-result') { const sc = msg.params && msg.params.structuredContent; if (sc) render(sc); }
+  });
+
+  $('btnSync').addEventListener('click', async () => {
+    $('btnSync').disabled = true; setMsg('正在增量同步到服务端…');
+    try {
+      const st = await callServerTool('pool_sync_now', {});
+      render(st);
+      const sr = st.sync_result || {};
+      setMsg(sr.ok ? `同步完成：新增 ${sr.inserted || 0} 条，待补传 ${sr.pending || 0} 条` : ('同步异常：' + (sr.error || '未知')));
+    } catch (e) { setMsg('同步失败：' + e.message); }
+    finally { $('btnSync').disabled = false; }
+  });
+
+  $('btnCalToggle').addEventListener('click', () => { $('resetBox').classList.remove('open'); $('calBox').classList.toggle('open'); });
+  $('btnCalSubmit').addEventListener('click', async () => {
+    const v5 = $('in5h').value.trim(), vw = $('inWeek').value.trim();
+    if (v5 === '' && vw === '') { setMsg('请至少填写 5h% 或 周% 之一'); return; }
+    setMsg('正在提交水位校准…');
+    try {
+      const st = await callServerTool('pool_calibrate_quota', {pct_5h: v5 === '' ? null : Number(v5), pct_weekly: vw === '' ? null : Number(vw)});
+      $('calBox').classList.remove('open'); $('in5h').value = ''; $('inWeek').value = '';
+      render(st); setMsg('官方水位已校准，自学习容量已同步！');
+    } catch (e) { setMsg('校准失败：' + e.message); }
+  });
+
+  $('btnResetToggle').addEventListener('click', () => {
+    $('calBox').classList.remove('open');
+    const open = $('resetBox').classList.toggle('open');
+    if (open) { $('inResetConfirm').value = ''; $('btnResetSubmit').disabled = true; $('inResetConfirm').focus(); }
+  });
+  $('inResetConfirm').addEventListener('input', e => { $('btnResetSubmit').disabled = (e.target.value.trim() !== '确认'); });
+  $('btnResetSubmit').addEventListener('click', async () => {
+    const ctxt = $('inResetConfirm').value.trim();
+    if (ctxt !== '确认') { setMsg('必须输入「确认」二字才能重置'); return; }
+    $('btnResetSubmit').disabled = true; setMsg('正在执行额度重置…');
+    try {
+      const st = await callServerTool('pool_reset_quota', {window: $('selResetWin').value, confirm_text: ctxt});
+      $('resetBox').classList.remove('open'); $('inResetConfirm').value = '';
+      render(st); setMsg('所选额度窗口已重置为 100%！');
+    } catch (e) { setMsg('重置失败：' + e.message); }
+    finally { $('btnResetSubmit').disabled = ($('inResetConfirm').value.trim() !== '确认'); }
+  });
+
+  $('btnLogsToggle').addEventListener('click', () => {
+    const open = $('logsBox').classList.toggle('open');
+    $('btnLogsToggle').textContent = open ? '动态记录 ▴' : '动态记录 ▾';
+  });
+
+  $('btnOpenWeb').addEventListener('click', async () => {
+    const url = (LAST_STATE && LAST_STATE.server_url) || '';
+    if (!url) { setMsg('未配置服务端地址'); return; }
+    try { await rpcRequest('ui/open-link', {url}); } catch (e) { window.open(url, '_blank'); }
+  });
+
+  $('devId').addEventListener('click', () => {
+    const txt = $('devId').textContent;
+    if (txt && txt !== '--' && navigator.clipboard) navigator.clipboard.writeText(txt).then(() => setMsg('已复制设备 ID：' + txt));
+  });
+  $('btnRenameToggle').addEventListener('click', () => {
+    $('renameBox').classList.toggle('open');
+    if ($('renameBox').classList.contains('open')) { $('inDevName').value = $('devNameTxt').textContent === '--' ? '' : $('devNameTxt').textContent; $('inDevName').focus(); }
+  });
+  $('btnRenameSave').addEventListener('click', async () => {
+    const next = $('inDevName').value.trim();
+    if (!next) { setMsg('设备名称不能为空'); return; }
+    $('btnRenameSave').disabled = true; setMsg('正在保存设备名称…');
+    try {
+      const st = await callServerTool('pool_rename_device', {device_name: next});
+      $('renameBox').classList.remove('open'); render(st); setMsg('设备已改名为：' + next);
+    } catch (e) { setMsg('改名失败：' + e.message); }
+    finally { $('btnRenameSave').disabled = false; }
+  });
+  $('inDevName').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnRenameSave').click(); });
+
+  $('btnMemRenameCancel').addEventListener('click', () => $('memRenameBox').classList.remove('open'));
+  $('btnMemRenameSave').addEventListener('click', async () => {
+    const next = $('inMemName').value.trim();
+    if (!next || !MEM_RENAME_UID) { setMsg('成员名称不能为空'); return; }
+    $('btnMemRenameSave').disabled = true; setMsg('正在保存成员名称…');
+    try {
+      const st = await callServerTool('pool_rename_member', {user_id: MEM_RENAME_UID, display_name: next});
+      $('memRenameBox').classList.remove('open'); render(st); setMsg('成员已改名为：' + next);
+    } catch (e) { setMsg('改名失败：' + e.message); }
+    finally { $('btnMemRenameSave').disabled = false; }
+  });
+  $('inMemName').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnMemRenameSave').click(); });
+
+  $('btnCheckUpdate').addEventListener('click', async () => {
+    $('btnCheckUpdate').disabled = true; setMsg('正在检查服务端最新版本…');
+    try {
+      const info = await callServerTool('pool_check_update', {});
+      if (info && info.update_available) {
+        $('updateBanner').style.display = 'block';
+        $('updateBannerTxt').textContent = `发现新版 v${info.latest_version}（当前 v${info.current_version}）`;
+        $('btnUpdateNow').style.display = 'inline-block';
+        setMsg(`发现新版 v${info.latest_version}，请点击上方「立即升级」在线更新！`);
+      } else {
+        setMsg(`当前已是最新版本 v${(info && info.current_version) || '--'}`);
+      }
+    } catch (e) { setMsg('检查更新失败：' + e.message); }
+    finally { $('btnCheckUpdate').disabled = false; }
+  });
+
+  let RESTART_POLL_TIMER = null;
+  function scheduleAutoRestartPoll(targetVer) {
+    if (RESTART_POLL_TIMER) return;
+    let tries = 0;
+    const poll = async () => {
+      tries += 1;
+      try {
+        const st = await callServerTool('pool_get_state', {});
+        const curVer = (st && st.local && st.local.client_version) || '';
+        if (curVer && targetVer && cmpVer(curVer, targetVer) >= 0) {
+          RESTART_POLL_TIMER = null;
+          render(st);
+          setMsg(`✅ 已自动热重启并生效（v${curVer}）`);
+          if (curVer !== '1.4.4') {
+            try { window.location.reload(); } catch (e) {}
+          }
+          return;
+        }
+      } catch (e) {}
+      if (tries < 10) {
+        RESTART_POLL_TIMER = setTimeout(poll, 1400);
+      } else {
+        RESTART_POLL_TIMER = null;
+      }
+    };
+    RESTART_POLL_TIMER = setTimeout(poll, 2200);
+  }
+
+  $('btnUpdateNow').addEventListener('click', async () => {
+    if ($('btnUpdateNow').dataset.reloadUi === '1') {
+      try { window.location.reload(); } catch (e) {}
+      return;
+    }
+    $('btnUpdateNow').disabled = true; setMsg('正在从服务端下载整包插件…');
+    try {
+      const st = await callServerTool('pool_update_now', {});
+      render(st);
+      const ur = st.manual_update_result || {};
+      if (ur.updated && ur.new_version) {
+        setMsg(`已下载 v${ur.new_version}，正在自动热重启后台服务…`);
+        scheduleAutoRestartPoll(ur.new_version);
+      } else {
+        setMsg(ur.message || '已是最新版本');
+      }
+    } catch (e) { setMsg('升级失败：' + e.message); }
+    finally { $('btnUpdateNow').disabled = false; }
+  });
+
+  function renderQuotaAutoSync(qa){
+    if (!qa) return;
+    const on = !!qa.enabled;
+    $('qaBadge').textContent = on ? (qa.mgy_reachable ? '运行中 · mgy在线' : '已开启 · 待连mgy') : '已关闭';
+    $('qaBadge').style.color = on ? (qa.mgy_reachable ? 'var(--ok)' : 'var(--warn)') : 'var(--dim)';
+    $('qaBadge').style.borderColor = on ? (qa.mgy_reachable ? 'rgba(79,209,165,.45)' : 'rgba(241,199,110,.45)') : 'var(--line)';
+    $('btnQaToggle').textContent = on ? '关闭自动' : '开启自动';
+    $('btnQaToggle').className = on ? 'btn danger' : 'btn primary';
+    if (qa.last_error) {
+      $('qaDesc').textContent = `最近读取异常：${qa.last_error}`;
+    } else if (qa.last_sync_ts) {
+      const p5 = qa.last_5h_pct != null ? `5h=${qa.last_5h_pct}%` : '5h=--';
+      const pw = qa.last_weekly_pct != null ? `周=${qa.last_weekly_pct}%` : '周=--';
+      $('qaDesc').textContent = `最近自动对齐 (${fmtRel(qa.last_sync_ts)})：Gemini ${p5} / ${pw}`;
+    } else {
+      $('qaDesc').textContent = '开启后后台每轮自动读取本机 Multigravity (127.0.0.1:58900) 的 Gemini 水位并对齐共享池（默认仅主校准机开启）。';
+    }
+  }
+
+  $('btnQaToggle').addEventListener('click', async () => {
+    const curOn = !!(LAST_STATE && LAST_STATE.local && LAST_STATE.local.quota_auto_sync && LAST_STATE.local.quota_auto_sync.enabled);
+    $('btnQaToggle').disabled = true; setMsg(curOn ? '正在关闭本机自动同步…' : '正在开启本机自动同步…');
+    try {
+      const st = await callServerTool('pool_auto_sync_set_config', {enabled: !curOn});
+      render(st);
+      setMsg(!curOn ? '已开启本机 Gemini 水位自动同步！' : '已关闭本机自动同步');
+    } catch (e) { setMsg('切换失败：' + e.message); }
+    finally { $('btnQaToggle').disabled = false; }
+  });
+
+  $('btnQaNow').addEventListener('click', async () => {
+    $('btnQaNow').disabled = true; setMsg('正在从本机 mgy 读取 Gemini 水位…');
+    try {
+      const st = await callServerTool('pool_auto_sync_quota_now', {});
+      render(st);
+      const ar = st.auto_quota_sync_result || {};
+      if (ar.action && ar.action.startsWith('reset')) setMsg('检测到新周期回满，已自动重置共享池至 100%！');
+      else if (ar.action && ar.action !== 'noop') setMsg('已读取本机 Gemini 实时水位并完成校准！');
+      else setMsg('本机 Gemini 水位与当前基线一致！');
+    } catch (e) { setMsg('读取校准失败：' + e.message); }
+    finally { $('btnQaNow').disabled = false; }
+  });
+
+  function renderTitleTranslate(tt){
+    const card = $('ttCard');
+    if (!tt || !tt.available) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
+    const on = !!tt.enabled;
+    $('ttBadge').textContent = on ? '已开启' : '已关闭';
+    $('ttBadge').style.color = on ? 'var(--ok)' : 'var(--dim)';
+    $('ttBadge').style.borderColor = on ? 'rgba(79,209,165,.45)' : 'var(--line)';
+    $('btnTtToggle').textContent = on ? '关闭自动' : '开启自动';
+    $('btnTtToggle').className = on ? 'btn danger' : 'btn primary';
+    $('inTtModel').value = tt.model || 'deepseek-ai/DeepSeek-V3.2';
+    $('inTtBase').value = tt.api_base || 'https://api.siliconflow.cn/v1';
+    $('inTtKey').placeholder = tt.has_api_key ? (`已配置 (${tt.api_key_masked || '***'})，留空不修改`) : '填入 sk-...';
+    const lr = tt.last_run || {};
+    if (lr && lr.ts) {
+      const txt = lr.mode === 'batch'
+        ? `上次批量 (${fmtRel(lr.ts)})：改名 ${lr.updated || 0} 条`
+        : `最近改名 (${fmtRel(lr.ts)})：「${lr.new || '--'}」`;
+      $('ttDesc').textContent = txt;
+    } else {
+      $('ttDesc').textContent = '每轮结束时若标题为纯英文，由硅基流动 DeepSeek-V3.2 自动改名为中文。';
+    }
+  }
+
+  $('btnTtCfgToggle').addEventListener('click', () => { $('ttCfgBox').classList.toggle('open'); });
+  $('btnTtToggle').addEventListener('click', async () => {
+    const curOn = !!(LAST_STATE && LAST_STATE.title_translate && LAST_STATE.title_translate.enabled);
+    $('btnTtToggle').disabled = true;
+    $('ttMsg').textContent = curOn ? '正在关闭自动中文化…' : '正在开启自动中文化…';
+    try {
+      const st = await callServerTool('pool_title_set_config', {enabled: !curOn});
+      render(st);
+      $('ttMsg').textContent = !curOn ? '已开启：新对话结束时将自动转为中文标题' : '已关闭自动中文标题';
+    } catch (e) { $('ttMsg').textContent = '切换失败：' + e.message; }
+    finally { $('btnTtToggle').disabled = false; }
+  });
+  $('btnTtSave').addEventListener('click', async () => {
+    $('btnTtSave').disabled = true; $('ttMsg').textContent = '正在保存配置…';
+    try {
+      const args = {
+        model: $('inTtModel').value.trim() || 'deepseek-ai/DeepSeek-V3.2',
+        api_base: $('inTtBase').value.trim() || 'https://api.siliconflow.cn/v1',
+      };
+      const k = $('inTtKey').value.trim();
+      if (k) args.api_key = k;
+      const st = await callServerTool('pool_title_set_config', args);
+      $('inTtKey').value = '';
+      $('ttCfgBox').classList.remove('open');
+      render(st);
+      $('ttMsg').textContent = '标题翻译配置已保存';
+    } catch (e) { $('ttMsg').textContent = '保存失败：' + e.message; }
+    finally { $('btnTtSave').disabled = false; }
+  });
+  $('btnTtBatch').addEventListener('click', async () => {
+    $('btnTtBatch').disabled = true; $('ttMsg').textContent = '正在调用 DeepSeek-V3.2 批量翻译存量英文标题，请稍候…';
+    try {
+      const st = await callServerTool('pool_title_translate_batch', {}, 120000);
+      render(st);
+      const br = st.title_batch_result || {};
+      $('ttMsg').textContent = br.ok
+        ? `批量完成：共改名 ${br.updated_count || 0} 条（跳过 ${br.skipped_count || 0} 条，失败 ${br.error_count || 0} 条）`
+        : ('批量失败：' + (br.error || '未知错误'));
+    } catch (e) { $('ttMsg').textContent = '批量失败：' + e.message; }
+    finally { $('btnTtBatch').disabled = false; }
+  });
+
+  async function boot(){
+    try {
+      const initRes = await rpcRequest('ui/initialize', {
+        protocolVersion: '2026-01-26',
+        appInfo: {name: 'ag-quota-pool', version: '1.4.4'},
+        appCapabilities: {},
+      });
+      if (initRes && initRes.hostContext) applyHostContext(initRes.hostContext);
+      rpcNotify('ui/notifications/initialized', {});
+      if (!LAST_STATE) { const st = await callServerTool('pool_get_state', {}); render(st); }
+    } catch (e) { setMsg('等待宿主握手：' + e.message); }
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1842 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<meta name="color-scheme" content="dark light" />
+<title>Antigravity 拼车额度与计费看板</title>
+<style>
+:root{
+  --ease:cubic-bezier(0.22,1,0.36,1);
+  --radius:18px;
+  --radius-sm:11px;
+  /* 默认：中秋·宋瓷夜月 */
+  --bg:#080c15;
+  --ambient-1:rgba(126,182,170,.20);
+  --ambient-2:rgba(247,232,200,.12);
+  --ambient-3:rgba(207,232,247,.10);
+  --p1:#7eb6aa;
+  --p2:#cfe8f7;
+  --p3:#f7e8c8;
+  --grad-ribbon:linear-gradient(90deg,transparent,#7eb6aa 24%,#cfe8f7 52%,#f7e8c8 78%,transparent);
+  --surface-bg:rgba(15,21,34,.68);
+  --surface-img:linear-gradient(165deg,rgba(207,232,247,.045),rgba(126,182,170,.015));
+  --surface-2:rgba(9,14,24,.66);
+  --topbar-bg:rgba(9,13,22,.82);
+  --line:rgba(207,232,247,.12);
+  --line-hi:rgba(207,232,247,.25);
+  --border-glow:rgba(126,182,170,.52);
+  --txt:#edf3f8;
+  --dim:#9cb0c2;
+  --dim2:#6d8094;
+  --ok:#68c4a3;
+  --warn:#e9c987;
+  --bad:#e06c75;
+  --free:#b9a4f4;
+  --shadow:0 16px 42px rgba(0,0,0,.36);
+}
+body[data-theme="prism"]{
+  --bg:#130822;
+  --ambient-1:rgba(255,45,149,.22);
+  --ambient-2:rgba(114,49,152,.24);
+  --ambient-3:rgba(255,138,61,.14);
+  --p1:#ff2d95;
+  --p2:#ff8a3d;
+  --p3:#ffc24d;
+  --grad-ribbon:linear-gradient(90deg,transparent,#723198 18%,#ff2d95 50%,#ff8a3d 82%,transparent);
+  --surface-bg:rgba(22,12,38,.66);
+  --surface-img:linear-gradient(165deg,rgba(255,45,149,.07),rgba(255,138,61,.025));
+  --surface-2:rgba(13,7,25,.70);
+  --topbar-bg:rgba(14,7,26,.84);
+  --line:rgba(182,134,255,.16);
+  --line-hi:rgba(255,95,175,.34);
+  --border-glow:rgba(255,45,149,.62);
+  --txt:#f8f3ff;
+  --dim:#c7b4e4;
+  --dim2:#927cb3;
+  --ok:#34d399;
+  --warn:#ffc24d;
+  --bad:#ff5470;
+  --free:#c084fc;
+}
+body[data-theme="rainbow"]{
+  --bg:#06070d;
+  --ambient-1:rgba(34,211,238,.18);
+  --ambient-2:rgba(168,85,247,.18);
+  --ambient-3:rgba(255,94,126,.12);
+  --p1:#22d3ee;
+  --p2:#c084fc;
+  --p3:#ff5e7e;
+  --grad-ribbon:linear-gradient(90deg,transparent,#ff5e7e 16%,#fbbf24 34%,#34d399 52%,#22d3ee 70%,#a855f7 86%,transparent);
+  --surface-bg:rgba(15,17,30,.66);
+  --surface-img:linear-gradient(165deg,rgba(255,255,255,.05),rgba(34,211,238,.015));
+  --surface-2:rgba(9,10,20,.68);
+  --topbar-bg:rgba(8,9,16,.84);
+  --line:rgba(255,255,255,.11);
+  --line-hi:rgba(125,211,252,.28);
+  --border-glow:rgba(34,211,238,.55);
+  --txt:#f8fafc;
+  --dim:#b7c5da;
+  --dim2:#77859e;
+  --ok:#34d399;
+  --warn:#fbbf24;
+  --bad:#fb7185;
+  --free:#c4b5fd;
+}
+body[data-theme="blue-porcelain"]{
+  color-scheme:light;
+  --bg:#f4efe6;
+  --ambient-1:rgba(34,82,140,.10);
+  --ambient-2:rgba(138,176,210,.15);
+  --ambient-3:rgba(168,52,42,.06);
+  --p1:#22528c;
+  --p2:#4d82b5;
+  --p3:#a8342a;
+  --grad-ribbon:linear-gradient(90deg,transparent,#173463 22%,#4d82b5 52%,#a8342a 80%,transparent);
+  --surface-bg:rgba(255,252,247,.84);
+  --surface-img:linear-gradient(165deg,rgba(34,82,140,.035),rgba(255,255,255,.35));
+  --surface-2:rgba(241,236,226,.78);
+  --topbar-bg:rgba(249,245,237,.90);
+  --line:rgba(28,68,124,.14);
+  --line-hi:rgba(28,68,124,.28);
+  --border-glow:rgba(34,82,140,.46);
+  --txt:#1a2738;
+  --dim:#53667d;
+  --dim2:#7e8fa3;
+  --ok:#24725a;
+  --warn:#b37214;
+  --bad:#b23127;
+  --free:#6b46c1;
+  --shadow:0 12px 32px rgba(23,52,99,.09);
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;min-height:100vh;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:
+    radial-gradient(880px 460px at 8% -6%,var(--ambient-1),transparent 62%),
+    radial-gradient(760px 420px at 92% 2%,var(--ambient-2),transparent 60%),
+    radial-gradient(720px 440px at 50% 106%,var(--ambient-3),transparent 62%);
+}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+
+/* 悬浮流光顶栏 */
+.topbar{
+  position:sticky;top:0;z-index:40;
+  background:var(--topbar-bg);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-bottom:1px solid var(--line);
+}
+.topbar::after{content:"";display:block;height:2px;background:var(--grad-ribbon);opacity:.9}
+.topbar-inner{max-width:1280px;margin:0 auto;padding:11px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{
+  width:38px;height:38px;border-radius:12px;
+  background:linear-gradient(135deg,var(--p1),var(--p2));
+  display:grid;place-items:center;font-weight:800;font-size:15px;color:#06101c;
+  box-shadow:0 6px 20px color-mix(in srgb,var(--p1) 35%,transparent)
+}
+body[data-theme="blue-porcelain"] .logo{color:#fffaf0}
+.brand h1{margin:0;font-size:16.5px;font-weight:750;letter-spacing:.01em}
+.brand .sub{font-size:11.5px;color:var(--dim)}
+.actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+
+select,input,textarea{
+  background:var(--surface-2);color:var(--txt);border:1px solid var(--line);border-radius:10px;
+  padding:7px 11px;font:inherit;outline:none;transition:border-color .15s,box-shadow .15s
+}
+select:focus,input:focus,textarea:focus{border-color:var(--p1);box-shadow:0 0 0 3px color-mix(in srgb,var(--p1) 18%,transparent)}
+
+.btn{
+  appearance:none;border:1px solid var(--line);background:var(--surface-2);color:var(--txt);
+  border-radius:10px;padding:7px 12px;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;transition:all .16s var(--ease);white-space:nowrap
+}
+.btn:hover{border-color:var(--border-glow);transform:translateY(-1px)}
+.btn:active{transform:translateY(0) scale(.98)}
+.btn:disabled{opacity:.42;cursor:not-allowed;transform:none}
+.btn.primary{border-color:color-mix(in srgb,var(--p1) 50%,transparent);background:color-mix(in srgb,var(--p1) 18%,var(--surface-2))}
+.btn.ok{border-color:color-mix(in srgb,var(--ok) 48%,transparent);background:color-mix(in srgb,var(--ok) 15%,var(--surface-2));color:var(--ok)}
+.btn.danger{border-color:color-mix(in srgb,var(--bad) 52%,transparent);background:color-mix(in srgb,var(--bad) 14%,var(--surface-2));color:var(--bad)}
+.btn.sm{padding:4px 9px;font-size:11.5px;border-radius:8px}
+
+.wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:18px 16px 48px}
+.panel{
+  background-color:var(--surface-bg);background-image:var(--surface-img);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border:1px solid var(--line);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:18px 20px;margin-bottom:15px;
+  transition:border-color .22s var(--ease)
+}
+.panel:hover{border-color:var(--line-hi)}
+
+/* 主水位双圆环区 */
+.quota-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.light-pill{display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border-radius:999px;font-size:13px;font-weight:700;border:1px solid transparent}
+.light-pill i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.light-green{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent)}.light-green i{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+.light-yellow{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 44%,transparent);background:color-mix(in srgb,var(--warn) 13%,transparent)}.light-yellow i{background:var(--warn);box-shadow:0 0 10px var(--warn)}
+.light-red{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 48%,transparent);background:color-mix(in srgb,var(--bad) 14%,transparent)}.light-red i{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.advice{font-size:13px;color:var(--dim)}
+
+.rings-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.ring-card{
+  display:flex;align-items:center;gap:16px;padding:14px 16px;border-radius:14px;
+  background:var(--surface-2);border:1px solid var(--line)
+}
+.ring-svg-wrap{position:relative;width:96px;height:96px;flex:none}
+.ring-svg-wrap svg{width:96px;height:96px;display:block}
+.ring-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.ring-pct{font-size:19px;font-weight:800;line-height:1.1}
+.ring-unit{font-size:10.5px;color:var(--dim);margin-top:2px}
+.ring-info{flex:1;min-width:0}
+.ring-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bar-track{height:7px;border-radius:999px;background:var(--line);overflow:hidden;margin:9px 0 8px}
+.bar-fill{height:100%;border-radius:999px;transition:width .45s var(--ease)}
+.fill-green{background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 75%,var(--p1)),var(--ok))}
+.fill-yellow{background:linear-gradient(90deg,color-mix(in srgb,var(--warn) 78%,var(--p3)),var(--warn))}
+.fill-red{background:linear-gradient(90deg,color-mix(in srgb,var(--bad) 78%,var(--p3)),var(--bad))}
+.ring-meta{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.infer-tip{margin-top:7px;padding:5px 9px;border-radius:8px;font-size:11.5px;color:var(--p2);background:color-mix(in srgb,var(--p1) 10%,transparent);border:1px dashed color-mix(in srgb,var(--p1) 35%,transparent)}
+body[data-theme="blue-porcelain"] .infer-tip{color:var(--p1)}
+
+/* 操作人清晰分离栏（谁同步 vs 谁校准/重置） */
+.actor-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin-top:13px}
+.actor-chip{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 13px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);font-size:12px
+}
+.actor-chip .k{color:var(--dim);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.actor-chip .v{font-weight:650;text-align:right;overflow:hidden;text-overflow:ellipsis}
+.log-toggle-wrap{margin-top:10px;display:flex;justify-content:flex-end}
+.log-box{display:none;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+.log-box.open{display:grid;gap:6px}
+.log-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line);flex-wrap:wrap}
+
+/* 告警 */
+.alerts{display:grid;gap:8px;margin-bottom:14px}
+.alert{padding:10px 14px;border-radius:12px;font-size:12.5px;display:flex;align-items:flex-start;gap:9px;border:1px solid var(--line)}
+.alert.warning{background:color-mix(in srgb,var(--warn) 12%,var(--surface-bg));border-color:color-mix(in srgb,var(--warn) 42%,transparent);color:var(--txt)}
+.alert.info{background:color-mix(in srgb,var(--p1) 11%,var(--surface-bg));border-color:color-mix(in srgb,var(--p1) 38%,transparent);color:var(--txt)}
+
+/* KPI 四宫格（大字渐变数字） */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px;margin-bottom:15px}
+.kpi{padding:16px 18px;margin-bottom:0}
+.kpi .label{font-size:12px;color:var(--dim);margin-bottom:6px}
+.kpi .val{
+  font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15;
+  background:linear-gradient(180deg,var(--txt) 28%,var(--p1) 140%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent
+}
+.kpi .sub{font-size:12px;color:var(--dim);margin-top:6px}
+
+/* 区块标题 */
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:13px}
+.sec-head h2{margin:0;font-size:15px;font-weight:750;display:flex;align-items:center;gap:8px}
+.sec-note{font-size:12px;color:var(--dim)}
+
+/* 表格 */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:11px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:12px;font-weight:650;color:var(--dim);white-space:nowrap}
+tr.member-row{cursor:pointer;transition:background .15s}
+tr.member-row:hover{background:color-mix(in srgb,var(--p1) 8%,transparent)}
+.num{text-align:right;white-space:nowrap}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:11px;padding:2px 7px;border-radius:6px;border:1px solid var(--line);background:var(--surface-2);color:var(--dim);white-space:nowrap}
+.tag.free{color:var(--free);border-color:color-mix(in srgb,var(--free) 42%,transparent);background:color-mix(in srgb,var(--free) 13%,transparent)}
+.tag.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.tag.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 44%,transparent);background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.tag.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 12%,transparent)}
+.detail-row{display:none;background:var(--surface-2)}
+.detail-row.open{display:table-row}
+.detail-box{padding:10px 14px}
+.sub-table{width:100%;border-collapse:collapse;min-width:600px;font-size:12.5px}
+.sub-table th,.sub-table td{padding:7px 8px;border-bottom:1px dashed var(--line)}
+.chev{display:inline-block;transition:transform .2s;color:var(--dim);margin-right:6px}
+tr.member-row.open .chev{transform:rotate(90deg);color:var(--p1)}
+
+/* 图表 */
+.charts{display:grid;grid-template-columns:1.55fr 1fr;gap:15px;margin-bottom:15px}
+@media(max-width:960px){.charts{grid-template-columns:1fr}}
+.chart-box{position:relative;height:275px;width:100%}
+.chart-box canvas{width:100%;height:100%;display:block}
+.tooltip{
+  position:absolute;pointer-events:none;background:var(--topbar-bg);border:1px solid var(--line-hi);
+  border-radius:10px;padding:8px 10px;font-size:12px;color:var(--txt);box-shadow:var(--shadow);
+  display:none;z-index:20;min-width:140px
+}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--dim)}
+.legend-item{display:inline-flex;align-items:center;gap:6px}
+.legend-dot{width:10px;height:10px;border-radius:3px;display:inline-block}
+.donut-wrap{display:flex;align-items:center;gap:16px;flex-wrap:wrap;justify-content:center;min-height:255px}
+.donut-list{flex:1;min-width:180px;display:grid;gap:7px;font-size:12.5px}
+.donut-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line)}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:2px}
+.seg button{appearance:none;border:0;background:transparent;color:var(--dim);padding:4px 10px;border-radius:8px;font:inherit;font-size:12px;cursor:pointer;transition:all .15s}
+.seg button.active{background:color-mix(in srgb,var(--p1) 24%,transparent);color:var(--txt);font-weight:650}
+
+/* 设备卡片 */
+.dev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(272px,1fr));gap:12px}
+.dev-card{background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:13px 14px;display:flex;flex-direction:column;gap:8px;transition:border-color .18s}
+.dev-card:hover{border-color:var(--border-glow)}
+.dev-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dev-name{font-weight:700;font-size:14px;display:flex;align-items:center;gap:7px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--dim2);display:inline-block;flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.warn{background:var(--warn)}
+.dev-id-pill{
+  display:inline-flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 9px;border-radius:8px;background:color-mix(in srgb,var(--p1) 7%,var(--surface-bg));
+  border:1px dashed var(--line-hi);font-size:12px;color:var(--p1);cursor:pointer
+}
+.dev-id-pill:hover{border-color:var(--p1)}
+.dev-meta{display:flex;gap:6px 10px;flex-wrap:wrap;font-size:11.5px;color:var(--dim)}
+
+/* 弹窗 */
+.modal-bg{
+  position:fixed;inset:0;background:rgba(4,8,16,.72);backdrop-filter:blur(10px);
+  display:none;align-items:center;justify-content:center;padding:16px;z-index:100
+}
+.modal-bg.open{display:flex}
+.modal{width:100%;max-width:780px;max-height:90vh;overflow-y:auto;padding:22px 24px;margin-bottom:0}
+.modal.sm{max-width:440px}
+.cfg-sec{margin-top:14px;padding:12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line)}
+.cfg-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.cfg-sec-head label{font-size:13px;font-weight:650;color:var(--txt)}
+.cfg-list{display:grid;gap:8px}
+.cfg-row{display:grid;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface-bg);border:1px solid var(--line)}
+.cfg-row.mem{grid-template-columns:1.2fr 1.3fr auto auto}
+.cfg-row.prc{grid-template-columns:1.2fr 1.6fr auto .75fr .75fr .75fr auto}
+@media(max-width:720px){.cfg-row.mem,.cfg-row.prc{grid-template-columns:1fr 1fr}}
+.cfg-row input{padding:5px 8px;font-size:12.5px;min-width:0;width:100%}
+.cfg-chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dim);white-space:nowrap;cursor:pointer;user-select:none}
+.cfg-chk input{width:auto;margin:0;accent-color:var(--p1)}
+.cfg-hdr{display:grid;gap:8px;padding:0 10px 4px;font-size:11px;color:var(--dim2)}
+.cfg-hdr.mem{grid-template-columns:1.2fr 1.3fr 54px 52px}
+.cfg-hdr.prc{grid-template-columns:1.2fr 1.6fr 48px .75fr .75fr .75fr 52px}
+@media(max-width:720px){.cfg-hdr{display:none}}
+.modal h3{margin:0 0 8px;font-size:17px}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:12px 0}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:var(--dim)}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:16px;flex-wrap:wrap}
+.danger-box{margin:12px 0;padding:11px 13px;border-radius:11px;border:1px solid color-mix(in srgb,var(--bad) 45%,transparent);background:color-mix(in srgb,var(--bad) 10%,transparent);font-size:12.5px}
+.toast{
+  position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--topbar-bg);border:1px solid var(--p1);color:var(--txt);
+  padding:10px 18px;border-radius:11px;font-size:13px;opacity:0;pointer-events:none;
+  transition:all .22s;z-index:200;box-shadow:var(--shadow)
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.empty{padding:26px;text-align:center;color:var(--dim2);font-size:13px}
+.reset-celebrate{
+  display:none;margin-bottom:13px;padding:12px 15px;border-radius:13px;
+  border:1px solid color-mix(in srgb,var(--ok) 60%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--ok) 20%,transparent),color-mix(in srgb,var(--p2) 14%,transparent) 60%,color-mix(in srgb,var(--p1) 16%,transparent));
+  box-shadow:0 0 22px color-mix(in srgb,var(--ok) 18%,transparent);
+  align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap
+}
+.reset-celebrate.show{display:flex}
+.reset-celebrate .rc-title{font-weight:800;font-size:14.5px;color:var(--ok)}
+.reset-celebrate .rc-sub{font-size:12px;color:var(--txt);opacity:.88;margin-top:2px}
+footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
+</style>
+</head>
+<body data-theme="midautumn-moon">
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo">AG</div>
+      <div>
+        <h1>Antigravity 拼车额度与计费看板</h1>
+        <div class="sub" id="tierSubtitle">零第三方依赖 · 严格隐私脱敏 · 实时水位与三段式分账</div>
+      </div>
+    </div>
+    <div class="actions">
+      <select id="themeSelect" aria-label="切换主题">
+        <option value="midautumn-moon">中秋 · 宋瓷夜月</option>
+        <option value="prism">霓虹 · 给他爱六</option>
+        <option value="rainbow">极昼 · 全息极光</option>
+        <option value="blue-porcelain">宣纸 · 洪武青花</option>
+      </select>
+      <select id="monthSelect" aria-label="选择月份"></select>
+      <button class="btn primary" id="btnRefresh">刷新</button>
+      <button class="btn ok" id="btnCalibrate">校准水位</button>
+      <button class="btn danger" id="btnReset">重置额度</button>
+      <button class="btn" id="btnAdmin">管理配置</button>
+      <button class="btn sm" id="btnLogout" title="切换群口令">切口令</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- 顶部双圆环实时水位与操作人区分 -->
+  <section class="panel">
+    <div class="quota-top">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <span class="light-pill light-green" id="overallBadge"><i></i><span id="overallLabel">检测中</span></span>
+        <span class="advice" id="overallAdvice">正在拉取最新水位数据…</span>
+      </div>
+      <div class="sec-note" id="quotaUpdated">最后更新：--</div>
+    </div>
+
+    <div class="reset-celebrate" id="resetCelebrate">
+      <div>
+        <div class="rc-title">🎉 喜大普奔！额度已于今日重置</div>
+        <div class="rc-sub" id="resetCelebrateSub">--</div>
+      </div>
+      <span class="tag ok" id="resetCelebrateWin">100% 满血</span>
+    </div>
+
+    <div class="rings-grid">
+      <div class="ring-card">
+        <div class="ring-svg-wrap">
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="9" />
+            <circle id="ring5h" cx="50" cy="50" r="40" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 252" transform="rotate(-90 50 50)" style="transition:stroke-dasharray .45s ease,stroke .3s" />
+          </svg>
+          <div class="ring-center">
+            <span class="ring-pct mono" id="pct5h">--%</span>
+            <span class="ring-unit">5h 剩余</span>
+          </div>
+        </div>
+        <div class="ring-info">
+          <div class="ring-title">5 小时滚动工作池 <span class="tag" id="tag5hMode">--</span></div>
+          <div class="bar-track"><div class="bar-fill fill-green" id="bar5h" style="width:0%"></div></div>
+          <div class="ring-meta">
+            <span id="meta5hLeft">消耗 --</span>
+            <span id="meta5hRight">--</span>
+          </div>
+          <div class="infer-tip" id="infer5h" style="display:none"></div>
+        </div>
+      </div>
+
+      <div class="ring-card">
+        <div class="ring-svg-wrap">
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="40" fill="none" stroke="var(--line)" stroke-width="9" />
+            <circle id="ringWeek" cx="50" cy="50" r="40" fill="none" stroke="var(--ok)" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 252" transform="rotate(-90 50 50)" style="transition:stroke-dasharray .45s ease,stroke .3s" />
+          </svg>
+          <div class="ring-center">
+            <span class="ring-pct mono" id="pctWeek">--%</span>
+            <span class="ring-unit">周剩余</span>
+          </div>
+        </div>
+        <div class="ring-info">
+          <div class="ring-title">7 天每周总量天花板 <span class="tag" id="tagWeekMode">--</span></div>
+          <div class="bar-track"><div class="bar-fill fill-green" id="barWeek" style="width:0%"></div></div>
+          <div class="ring-meta">
+            <span id="metaWeekLeft">消耗 --</span>
+            <span id="metaWeekRight">--</span>
+          </div>
+          <div class="infer-tip" id="inferWeek" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 清晰区分：谁同步了数据 vs 谁校准/重置了水位 -->
+    <div class="actor-strip">
+      <div class="actor-chip">
+        <span class="k">📡 最近数据同步</span>
+        <span class="v" id="actSync">暂无</span>
+      </div>
+      <div class="actor-chip">
+        <span class="k">🎯 最近水位校准</span>
+        <span class="v" id="actCal">暂无</span>
+      </div>
+      <div class="actor-chip">
+        <span class="k">↺ 最近额度重置</span>
+        <span class="v" id="actReset">暂无</span>
+      </div>
+    </div>
+
+    <div class="log-toggle-wrap">
+      <button class="btn sm" id="btnLogToggle">查看同步 / 校准 / 重置动态 ▾</button>
+    </div>
+    <div class="log-box" id="activityLogBox"></div>
+  </section>
+
+  <!-- 告警区 -->
+  <section class="alerts" id="alertsBox"></section>
+
+  <!-- KPI 概览 -->
+  <section class="kpis">
+    <div class="panel kpi">
+      <div class="label">当月总账单（含独占权益）</div>
+      <div class="val mono" id="kpiTotalBill">--</div>
+      <div class="sub" id="kpiTotalCny">折合 ¥--</div>
+    </div>
+    <div class="panel kpi">
+      <div class="label" id="kpiPublicLabel">公共净月费（坑位 + 按量）</div>
+      <div class="val mono" id="kpiPublicBill">--</div>
+      <div class="sub" id="kpiSplitSub">席位 -- · 浮动 --</div>
+    </div>
+    <div class="panel kpi">
+      <div class="label">全组当月可计费等效 API 消耗</div>
+      <div class="val mono" id="kpiApiUsd">--</div>
+      <div class="sub" id="kpiCallsSub">总调用 -- 次 · Claude 免计费</div>
+    </div>
+    <div class="panel kpi">
+      <div class="label">全组总 Token &amp; 在线设备</div>
+      <div class="val mono" id="kpiTokens">--</div>
+      <div class="sub" id="kpiDevicesSub">设备 -- / -- 在线</div>
+    </div>
+  </section>
+
+  <!-- 月底三段式结算总览 -->
+  <section class="panel">
+    <div class="sec-head">
+      <div>
+        <h2>月底三段式结算总览</h2>
+        <div class="sec-note">点击成员行展开模型明细；点「改名」随时修改成员昵称（Claude 仅计 Token 不计费）</div>
+      </div>
+      <button class="btn primary" id="btnCopyBill">复制群账单明细</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>成员</th>
+            <th class="num">Colab 认领</th>
+            <th class="num">基础坑位</th>
+            <th class="num">反重力按量 (占比)</th>
+            <th class="num">5h 占比 (≤50%)</th>
+            <th class="num">等效 API ($)</th>
+            <th class="num">总 Token</th>
+            <th class="num">应付总额（原币种）</th>
+            <th class="num">应付人民币 (CNY)</th>
+          </tr>
+        </thead>
+        <tbody id="billBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 图表两列 -->
+  <section class="charts">
+    <div class="panel" style="margin-bottom:0">
+      <div class="sec-head">
+        <h2>当月每日各成员等效 API 消耗（USD）</h2>
+        <span class="sec-note">悬停柱状查看每日分人明细</span>
+      </div>
+      <div class="chart-box">
+        <canvas id="dailyCanvas"></canvas>
+        <div class="tooltip" id="dailyTip"></div>
+      </div>
+      <div class="legend" id="dailyLegend"></div>
+    </div>
+    <div class="panel" style="margin-bottom:0">
+      <div class="sec-head">
+        <h2>模型分布占比</h2>
+        <div class="seg" id="donutMode">
+          <button class="active" data-mode="usd">按费用</button>
+          <button data-mode="tokens">按 Token</button>
+        </div>
+      </div>
+      <div class="donut-wrap" id="donutWrap"></div>
+    </div>
+  </section>
+
+  <!-- 专属设备 ID 面板 -->
+  <section class="panel">
+    <div class="sec-head">
+      <div>
+        <h2>专属设备 ID 与采集健康状态</h2>
+        <div class="sec-note" id="clientVerNote">点击设备 ID 复制；点「改名」自定义设备别名</div>
+      </div>
+    </div>
+    <div class="dev-grid" id="devGrid"></div>
+  </section>
+
+  <footer>仅统计纯数值与脱敏元数据 · 不读取、不上传任何 Prompt、代码或对话正文 · Pure Python Standard Library</footer>
+</main>
+
+<!-- 群口令弹窗 -->
+<div class="modal-bg" id="authModal">
+  <div class="panel modal sm">
+    <h3>输入家庭拼车群口令</h3>
+    <div class="sec-note">口令将保存在本机浏览器 localStorage 中，用于访问看板数据。</div>
+    <div class="field" style="margin-top:14px">
+      <label for="inpGroupToken">X-Group-Token</label>
+      <input id="inpGroupToken" type="password" placeholder="请输入群访问口令" autocomplete="off" />
+    </div>
+    <div class="sec-note" id="authErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn primary" id="btnAuthSubmit">进入看板</button>
+    </div>
+  </div>
+</div>
+
+<!-- 校准官方水位弹窗 -->
+<div class="modal-bg" id="calModal">
+  <div class="panel modal sm">
+    <h3>校准官方剩余水位</h3>
+    <div class="sec-note">填入 Antigravity 界面当前显示的剩余百分比（可只填一项），系统将锚定基准并自动学习真实池容量。</div>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field">
+        <label for="cal5h">5 小时剩余 (%)</label>
+        <input id="cal5h" type="number" min="0" max="100" step="1" placeholder="例如 75" />
+      </div>
+      <div class="field">
+        <label for="calWeek">每周剩余 (%)</label>
+        <input id="calWeek" type="number" min="0" max="100" step="1" placeholder="例如 80" />
+      </div>
+    </div>
+    <div class="field">
+      <label for="calReporter">校准人（便于区分是谁报的校准）</label>
+      <input id="calReporter" type="text" placeholder="例如 车长" />
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label for="calAdminPwd">管理员密码（仅当关闭成员校准时必填）</label>
+      <input id="calAdminPwd" type="password" placeholder="默认可留空" />
+    </div>
+    <div class="sec-note" id="calErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn" data-close="calModal">取消</button>
+      <button class="btn ok" id="btnCalSave">提交校准</button>
+    </div>
+  </div>
+</div>
+
+<!-- 防误触重置额度弹窗（强制输入“确认”二字） -->
+<div class="modal-bg" id="resetModal">
+  <div class="panel modal sm">
+    <h3>重置共享池剩余额度（→ 100%）</h3>
+    <div class="danger-box">
+      ⚠️ 适用于官方 5 小时或每周窗口已自动刷新回满血时使用。重置会截断旧周期锚点并把所选窗口归零重计（不影响历史月度账单明细）。
+    </div>
+    <div class="field">
+      <label>选择要重置的窗口</label>
+      <div class="seg" id="resetWinSeg" style="width:100%">
+        <button type="button" class="active" data-rw="5h" style="flex:1">仅 5 小时</button>
+        <button type="button" data-rw="weekly" style="flex:1">仅每周</button>
+        <button type="button" data-rw="both" style="flex:1">全部重置</button>
+      </div>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label for="resetReporter">操作人（记录是谁执行的重置）</label>
+      <input id="resetReporter" type="text" placeholder="例如 车长" />
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label for="resetConfirmInput">防误触验证：请输入 <b>确认</b> 二字才可点击重置</label>
+      <input id="resetConfirmInput" type="text" placeholder="请输入：确认" autocomplete="off" />
+    </div>
+    <div class="sec-note" id="resetErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn" data-close="resetModal">取消</button>
+      <button class="btn danger" id="btnResetExec" disabled>执行重置 (→100%)</button>
+    </div>
+  </div>
+</div>
+
+<!-- 管理员配置弹窗 -->
+<div class="modal-bg" id="adminModal">
+  <div class="panel modal">
+    <h3>管理员配置热更新</h3>
+    <div class="sec-note">修改立即持久化到 server_config.json 并实时重算当月账单。</div>
+    <div style="display:flex;gap:8px;align-items:flex-end;margin-top:12px;flex-wrap:wrap">
+      <div class="field" style="flex:1;min-width:200px">
+        <label for="admPassword">管理员密码 (X-Admin-Password)</label>
+        <input id="admPassword" type="password" placeholder="请输入管理员密码" />
+      </div>
+      <button class="btn primary" id="btnLoadCfg">验证并加载配置</button>
+    </div>
+    <div id="admFormWrap" style="display:none;margin-top:14px">
+      <div class="form-grid">
+        <div class="field"><label>币种</label><input id="cfgCurrency" type="text" /></div>
+        <div class="field"><label>月度总账单</label><input id="cfgBill" type="number" step="0.01" /></div>
+        <div class="field"><label>CNY 汇率</label><input id="cfgFx" type="number" step="0.01" /></div>
+        <div class="field"><label>分账模式</label>
+          <select id="cfgBillingMode"><option value="shares_residual">27份制（扣固定坑位+Colab后全进按量池）</option><option value="ratio">比例制（固定% + 浮动%）</option></select>
+        </div>
+        <div class="field"><label>单人固定坑位费（27份制生效）</label><input id="cfgSeatPerMem" type="number" step="1" /></div>
+        <div class="field"><label>Colab 主号 user_id</label><input id="cfgColabOwner" type="text" /></div>
+        <div class="field"><label>Colab 买断方式</label>
+          <select id="cfgColabMode"><option value="percent">按总账单比例 (%)</option><option value="fixed">固定金额</option></select>
+        </div>
+        <div class="field"><label>Colab 比例(%) / 固定金额</label><input id="cfgColabVal" type="number" step="0.1" /></div>
+        <div class="field"><label>固定席位池占比（比例制生效）</label><input id="cfgFixedRatio" type="number" step="0.05" /></div>
+        <div class="field"><label>浮动算力池占比（比例制生效）</label><input id="cfgFloatRatio" type="number" step="0.05" /></div>
+      </div>
+
+      <div style="margin:12px 0 8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <span style="font-weight:650;font-size:13px">套餐水位倍率与上限（仅管理员可修改，成员校准不会篡改上限）</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn sm" type="button" data-tier="1">AI Pro 1x</button>
+          <button class="btn sm" type="button" data-tier="5">Ultra 5x</button>
+          <button class="btn sm" type="button" data-tier="20">Ultra 20x</button>
+          <button class="btn sm ok" type="button" id="btnPreset27">套用 Ultra 20x · 27份制 (¥1350)</button>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>档位显示名</label><input id="cfgTierName" type="text" /></div>
+        <div class="field"><label>倍率 (tier_multiplier)</label><input id="cfgTierMult" type="number" step="0.5" /></div>
+        <div class="field"><label>Pro 基准 5h 容量 ($)</label><input id="cfgBase5h" type="number" step="0.5" /></div>
+        <div class="field"><label>Pro 基准周容量 ($)</label><input id="cfgBaseWeek" type="number" step="1" /></div>
+        <div class="field"><label>单人 5h 常规提醒线 (%)</label><input id="cfgWarn5h" type="number" step="1" /></div>
+        <div class="field"><label>单人 5h 报备上限 (%)</label><input id="cfgLimit5h" type="number" step="1" /></div>
+      </div>
+
+      <div class="cfg-sec">
+        <div class="cfg-sec-head">
+          <label>成员名单（每人唯一 ID，可绑定多台设备）</label>
+          <div style="display:flex;gap:6px">
+            <button class="btn sm primary" type="button" id="btnAddMemberRow">+ 添加成员</button>
+            <button class="btn sm" type="button" id="btnToggleMemJson">JSON 源码</button>
+          </div>
+        </div>
+        <div class="sec-note" style="margin-bottom:8px">每个人只使用一个唯一 ID；修改成员 ID 后，名下设备、历史账单与客户端配置会自动统一对齐到新 ID。</div>
+        <div id="memVisualWrap">
+          <div class="cfg-hdr mem"><span>唯一成员 ID</span><span>显示名称</span><span>免坑位</span><span></span></div>
+          <div class="cfg-list" id="memEditorList"></div>
+        </div>
+        <textarea id="cfgMembers" rows="5" class="mono" style="font-size:12px;width:100%;display:none"></textarea>
+      </div>
+
+      <div class="cfg-sec">
+        <div class="cfg-sec-head">
+          <label>模型价格映射（美元 / 1M Tokens · 可随时增改或关闭计费）</label>
+          <div style="display:flex;gap:6px">
+            <button class="btn sm primary" type="button" id="btnAddPriceRow">+ 添加模型</button>
+            <button class="btn sm" type="button" id="btnTogglePriceJson">JSON 源码</button>
+          </div>
+        </div>
+        <div id="priceVisualWrap">
+          <div class="cfg-row" style="grid-template-columns:auto 1fr auto .75fr .75fr .75fr;margin-bottom:8px;border-style:dashed">
+            <span style="font-size:12px;color:var(--dim);font-weight:650">兜底单价</span>
+            <span style="font-size:11.5px;color:var(--dim2)">未命中以下规则的新模型</span>
+            <label class="cfg-chk"><input id="fbBillable" type="checkbox" checked />计费</label>
+            <input id="fbIn" type="number" step="0.01" min="0" title="输入 $/1M" placeholder="输入" />
+            <input id="fbCa" type="number" step="0.005" min="0" title="缓存 $/1M" placeholder="缓存" />
+            <input id="fbOut" type="number" step="0.01" min="0" title="输出 $/1M" placeholder="输出" />
+          </div>
+          <div class="cfg-hdr prc"><span>模型显示名</span><span>匹配关键词 (逗号分隔)</span><span>计费</span><span>输入$/1M</span><span>缓存$/1M</span><span>输出$/1M</span><span></span></div>
+          <div class="cfg-list" id="priceEditorList"></div>
+        </div>
+        <textarea id="cfgPricing" rows="7" class="mono" style="font-size:12px;width:100%;display:none"></textarea>
+      </div>
+    </div>
+    <div class="sec-note" id="admErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn" data-close="adminModal">关闭</button>
+      <button class="btn ok" id="btnSaveCfg" style="display:none">保存并热更新</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设备归属弹窗 -->
+<div class="modal-bg" id="bindModal">
+  <div class="panel modal sm">
+    <h3>设置设备归属成员</h3>
+    <div class="sec-note" id="bindDesc">将该设备的历史与未来用量统一合并到指定成员名下（设备卡片仍保留独立显示）。</div>
+    <div class="field" style="margin-top:12px">
+      <label for="bindTargetSelect">归属到成员</label>
+      <select id="bindTargetSelect"></select>
+    </div>
+    <div class="field" id="bindCustomWrap" style="margin-top:10px;display:none">
+      <label for="bindCustomUid">输入新的目标 user_id</label>
+      <input id="bindCustomUid" type="text" placeholder="例如 owner / member_a" />
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label for="bindAdminPwd">管理员密码 (X-Admin-Password)</label>
+      <input id="bindAdminPwd" type="password" placeholder="请输入管理员密码" />
+    </div>
+    <div class="sec-note" id="bindErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn" data-close="bindModal">取消</button>
+      <button class="btn primary" id="btnBindSave">确认归属</button>
+    </div>
+  </div>
+</div>
+
+<!-- 成员合并弹窗 -->
+<div class="modal-bg" id="mergeModal">
+  <div class="panel modal sm">
+    <h3>合并成员账单（同人多号合一）</h3>
+    <div class="sec-note" id="mergeDesc">将源成员的所有历史与未来用量、别名及名下设备统一归入目标成员账单，合并后只收 1 份固定坑位费，设备依然分开展示。</div>
+    <div class="field" style="margin-top:12px">
+      <label for="mergeTargetSelect">合并到目标成员</label>
+      <select id="mergeTargetSelect"></select>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <label for="mergeAdminPwd">管理员密码 (X-Admin-Password)</label>
+      <input id="mergeAdminPwd" type="password" placeholder="请输入管理员密码" />
+    </div>
+    <div class="sec-note" id="mergeErr" style="color:var(--bad);margin-top:8px;min-height:18px"></div>
+    <div class="modal-foot">
+      <button class="btn" data-close="mergeModal">取消</button>
+      <button class="btn primary" id="btnMergeSave">确认合并</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  const TOKEN_KEY = 'ag_pool_group_token';
+  const THEME_KEY = 'ag_pool_theme';
+  const REPORTER_KEY = 'ag_pool_reporter_name';
+  const ADMIN_PWD_KEY = 'ag_pool_admin_pwd';
+  const THEME_PALETTES = {
+    'midautumn-moon': {series: ['#7eb6aa','#cfe8f7','#e9c987','#c49a7c','#a78bfa','#34d399'], axis:'#9cb0c2', grid:'rgba(207,232,247,0.11)', center:'#edf3f8'},
+    'prism':          {series: ['#ff2d95','#12c2c4','#ff8a3d','#a83896','#ffc24d','#60a5fa'], axis:'#c7b4e4', grid:'rgba(182,134,255,0.14)', center:'#f8f3ff'},
+    'rainbow':        {series: ['#22d3ee','#c084fc','#ff5e7e','#34d399','#fbbf24','#60a5fa'], axis:'#b7c5da', grid:'rgba(255,255,255,0.11)', center:'#f8fafc'},
+    'blue-porcelain': {series: ['#22528c','#a8342a','#3d7d94','#6f9bc4','#b37214','#24725a'], axis:'#53667d', grid:'rgba(28,68,124,0.11)', center:'#1a2738'}
+  };
+  let STATE = { data: null, month: '', donutMode: 'usd', openMembers: new Set(), loadedCfg: null, resetWin: '5h', theme: 'midautumn-moon', bindDeviceId: '', mergeSourceUid: '', memJsonMode: false, priceJsonMode: false };
+  let BAR_HITBOXES = [];
+
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function applyTheme(t){
+    const ok = Object.prototype.hasOwnProperty.call(THEME_PALETTES, t) ? t : 'midautumn-moon';
+    STATE.theme = ok;
+    document.body.setAttribute('data-theme', ok);
+    $('themeSelect').value = ok;
+    try { localStorage.setItem(THEME_KEY, ok); } catch (e) {}
+    if (STATE.data) { renderDailyChart(STATE.data); renderDonut(STATE.data); }
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'midautumn-moon');
+  $('themeSelect').addEventListener('change', e => applyTheme(e.target.value));
+
+  function toast(msg){
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._tm);
+    t._tm = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  function fmtTok(n){
+    n = Number(n || 0);
+    if (n >= 1e9) return (n/1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return (n/1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return (n/1e3).toFixed(1) + 'K';
+    return String(Math.round(n));
+  }
+  function fmtTs(ts){
+    if (!ts) return '--';
+    const d = new Date(ts * 1000);
+    const p = v => String(v).padStart(2, '0');
+    return `${d.getMonth()+1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function fmtDur(sec){
+    sec = Math.max(0, Math.floor(Number(sec || 0)));
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (d > 0) return `${d}天${h}小时`;
+    return h > 0 ? `${h}小时${m}分` : `${m}分钟`;
+  }
+  function fmtRel(ts){
+    if (!ts) return '从未';
+    const diff = Math.max(0, Math.floor(Date.now()/1000 - ts));
+    if (diff < 60) return `${diff}秒前`;
+    if (diff < 3600) return `${Math.floor(diff/60)}分钟前`;
+    if (diff < 86400) return `${Math.floor(diff/3600)}小时前`;
+    return `${Math.floor(diff/86400)}天前`;
+  }
+  function getToken(){ return localStorage.getItem(TOKEN_KEY) || ''; }
+  function setToken(t){ if(t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); }
+
+  async function apiFetch(url, opt = {}){
+    const headers = Object.assign({'X-Group-Token': getToken()}, opt.headers || {});
+    const resp = await fetch(url, Object.assign({}, opt, {headers, cache: 'no-store'}));
+    const json = await resp.json().catch(() => ({}));
+    if (resp.status === 401) throw Object.assign(new Error(json.error || '鉴权失败'), {status: 401});
+    if (!resp.ok || json.ok === false) throw new Error(json.error || ('HTTP ' + resp.status));
+    return json;
+  }
+
+  function openModal(id){ $(id).classList.add('open'); }
+  function closeModal(id){ $(id).classList.remove('open'); }
+  document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.close)));
+
+  async function loadDashboard(){
+    if (!getToken()) { openModal('authModal'); return; }
+    try {
+      const q = STATE.month ? ('?month=' + encodeURIComponent(STATE.month)) : '';
+      const data = await apiFetch('/api/dashboard' + q);
+      STATE.data = data;
+      STATE.month = data.month;
+      closeModal('authModal');
+      renderAll(data);
+    } catch (e) {
+      if (e.status === 401) {
+        $('authErr').textContent = e.message || '口令无效，请重新输入';
+        openModal('authModal');
+      } else {
+        toast('加载失败：' + e.message);
+      }
+    }
+  }
+
+  function renderAll(d){
+    $('tierSubtitle').textContent = `${d.quota.tier_name} · 零第三方依赖 · 严格隐私脱敏 · v${d.server_version}`;
+    const ms = $('monthSelect');
+    ms.innerHTML = (d.available_months || [d.month]).map(m => `<option value="${esc(m)}" ${m===d.month?'selected':''}>${esc(m)}</option>`).join('');
+
+    const q = d.quota;
+    const ob = $('overallBadge');
+    ob.className = 'light-pill light-' + q.overall_light.level;
+    $('overallLabel').textContent = q.overall_light.label;
+    $('overallAdvice').textContent = q.overall_light.advice;
+    $('quotaUpdated').textContent = '最后更新：' + fmtTs(q.last_updated_ts);
+
+    renderRingWindow('5h', q.five_hour, '5h');
+    renderRingWindow('Week', q.weekly, '周');
+    renderActivity(d.activity || {});
+
+    const ab = $('alertsBox');
+    const allAlerts = (d.alerts || []).slice();
+    const nameCounts = {};
+    (d.members || []).forEach(m => { const dn = (m.display_name || '').trim(); if (dn) nameCounts[dn] = (nameCounts[dn] || 0) + 1; });
+    const dupNames = Object.keys(nameCounts).filter(k => nameCounts[k] > 1);
+    if (dupNames.length) {
+      allAlerts.unshift({
+        severity: 'info',
+        message: `检测到同名成员（${dupNames.join('、')}）存在多个独立账号条目，若为同一人的多台设备，可点行内「合并」按钮将账单与用量合一。`,
+      });
+    }
+    ab.innerHTML = allAlerts.length
+      ? allAlerts.map(a => `<div class="alert ${esc(a.severity)}"><b>${a.severity==='warning'?'⚠ 注意':'ℹ 提示'}</b><span>${esc(a.message)}</span></div>`).join('')
+      : '';
+
+    const b = d.billing;
+    $('kpiTotalBill').textContent = `${b.monthly_bill_amount.toFixed(2)} ${b.currency}`;
+    $('kpiTotalCny').textContent = `汇率 ${b.exchange_rate_cny} · 折合 ¥${b.monthly_bill_cny.toFixed(2)}`;
+    $('kpiPublicLabel').textContent = b.billing_mode === 'shares_residual' ? '公共净月费（27份制 · 坑位+按量）' : '公共净月费（固定席位 + 浮动）';
+    $('kpiPublicBill').textContent = `${b.public_net_bill.toFixed(2)} ${b.currency}`;
+    $('kpiSplitSub').textContent = `Colab ${b.colab_buyout_amount.toFixed(2)} · 坑位 ${b.fixed_seat_pool_amount.toFixed(2)} · 反重力池 ${b.floating_pool_amount.toFixed(2)}`;
+    $('kpiApiUsd').textContent = `$${b.total_api_usd.toFixed(2)}`;
+    $('kpiCallsSub').textContent = `总调用 ${b.total_calls} 次 · Claude 仅计 Token 不计费`;
+    $('kpiTokens').textContent = fmtTok(b.total_tokens);
+    const onCnt = (d.devices || []).filter(x => x.online).length;
+    $('kpiDevicesSub').textContent = `已注册 ${(d.devices||[]).length} 台设备 · ${onCnt} 台在线`;
+
+    renderBillingTable(d);
+    renderDailyChart(d);
+    renderDonut(d);
+    renderDevices(d);
+  }
+
+  function renderRingWindow(suffix, w, label){
+    const pct = Math.max(0, Math.min(100, Number(w.remaining_pct || 0)));
+    const C = 2 * Math.PI * 40;
+    const strokeCol = w.light.level === 'green' ? 'var(--ok)' : (w.light.level === 'yellow' ? 'var(--warn)' : 'var(--bad)');
+    const ring = $('ring' + suffix);
+    ring.setAttribute('stroke', strokeCol);
+    ring.setAttribute('stroke-dasharray', `${(pct/100*C).toFixed(1)} ${C.toFixed(1)}`);
+
+    $('pct' + suffix).textContent = pct.toFixed(1) + '%';
+    const bar = $('bar' + suffix);
+    bar.style.width = Math.max(2, pct) + '%';
+    bar.className = 'bar-fill fill-' + w.light.level;
+
+    const modeTag = $('tag' + suffix + 'Mode');
+    if (w.mode === 'reset') { modeTag.textContent = '已重置'; modeTag.className = 'tag ok'; }
+    else if (w.mode === 'idle_full') { modeTag.textContent = '满血待机'; modeTag.className = 'tag ok'; }
+    else if (w.capacity_source === 'auto_calibrated') { modeTag.textContent = '自学习校准'; modeTag.className = 'tag ok'; }
+    else if (w.mode === 'anchored') { modeTag.textContent = '已校准'; modeTag.className = 'tag'; }
+    else if (w.mode === 'active_cycle') { modeTag.textContent = label + '计时中'; modeTag.className = 'tag'; }
+    else { modeTag.textContent = '窗口估算'; modeTag.className = 'tag'; }
+
+    $('meta' + suffix + 'Left').textContent = `${label}消耗 $${w.window_usd.toFixed(2)} / 上限 $${w.pool_capacity_usd.toFixed(1)}`;
+    if (w.mode === 'idle_full') {
+      $('meta' + suffix + 'Right').textContent = `无人使用不计时 · 用后开始${label}刷新倒计时`;
+    } else if (w.cycle_active && w.refresh_in_sec > 0) {
+      const ancTxt = w.anchor ? ` · ${w.anchor.source === 'manual_reset' ? '重置' : '校准'} ${w.anchor.reported_pct}%` : '';
+      $('meta' + suffix + 'Right').textContent = `距刷新 ${fmtDur(w.refresh_in_sec)}（${w.refresh_at_str || '--'} 满血）${ancTxt}`;
+    } else {
+      $('meta' + suffix + 'Right').textContent = w.anchor
+        ? `${w.anchor.source === 'manual_reset' ? '重置' : '校准'} ${w.anchor.reported_pct}% · ${w.anchor.reporter} · ${fmtRel(w.anchor.ts)}`
+        : '可点右上角校准';
+    }
+
+    const tip = $('infer' + suffix);
+    if (w.inferred_capacity) {
+      const inf = w.inferred_capacity;
+      tip.style.display = 'block';
+      const head = w.capacity_source === 'auto_calibrated'
+        ? '✅ 已自动应用校准容量：'
+        : '💡 实测反推参考（上限已锁定，仅管理员可修改）：';
+      const diffOk = Math.abs(Number(inf.inferred_pool_usd || 0) - Number(w.configured_capacity_usd || 0)) >= 1.0;
+      const adoptBtn = (w.capacity_source !== 'auto_calibrated' && diffOk)
+        ? ` <button type="button" class="btn sm primary" style="margin-left:6px;padding:2px 8px;font-size:11px" data-adopt-win="${esc(suffix)}" data-adopt-pro="${esc(inf.inferred_pro_baseline_usd)}">一键采纳</button>`
+        : '';
+      tip.innerHTML = `${esc(head)}消费 $${Number(inf.sample_usd).toFixed(2)} 对应 ${esc(inf.sample_drop_pct)}% → 参考容量 ≈ $${esc(inf.inferred_pool_usd)}（Pro 1x ≈ $${esc(inf.inferred_pro_baseline_usd)}）${adoptBtn}`;
+      const btnAdopt = tip.querySelector('[data-adopt-win]');
+      if (btnAdopt) {
+        btnAdopt.addEventListener('click', () => adoptInferredCapacity(suffix, label, Number(inf.inferred_pro_baseline_usd)));
+      }
+    } else {
+      tip.style.display = 'none';
+    }
+  }
+
+  async function adoptInferredCapacity(suffix, label, proVal){
+    if (!Number.isFinite(proVal) || proVal <= 0) return;
+    if (!window.confirm(`确认将 Pro 基准${label}容量调整为实测参考值 $${proVal} 吗？\n（提示：仅在全员已装插件且无明显漏报时采纳）`)) return;
+    let pwd = ($('admPassword') && $('admPassword').value.trim()) || getAdminPwdCache();
+    if (!pwd) {
+      const inp = window.prompt('请输入管理员密码 (X-Admin-Password) 以保存基准容量：', '');
+      if (!inp || !inp.trim()) return;
+      pwd = inp.trim();
+    }
+    try {
+      const res = await apiFetch('/api/config', {headers: {'X-Admin-Password': pwd}});
+      setAdminPwdCache(pwd);
+      const cfg = res.config;
+      cfg.quota_pool = Object.assign({}, cfg.quota_pool || {});
+      if (suffix === '5h') cfg.quota_pool.pro_baseline_5h_usd = proVal;
+      else cfg.quota_pool.pro_baseline_weekly_usd = proVal;
+      await apiFetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': pwd},
+        body: JSON.stringify({config: cfg}),
+      });
+      toast(`已采纳 Pro 基准${label}容量 $${proVal}，水位已重算！`);
+      loadDashboard();
+    } catch (e) {
+      toast('采纳失败：' + e.message);
+    }
+  }
+
+  function renderActivity(act){
+    const ls = act.last_sync;
+    $('actSync').textContent = ls ? `${ls.label} · ${fmtRel(ls.ts)}` : '暂无同步';
+    const lc = act.last_calibration;
+    if (lc) {
+      const wp = [];
+      if (lc.windows && lc.windows['5h'] != null) wp.push(`5h=${lc.windows['5h']}%`);
+      if (lc.windows && lc.windows['weekly'] != null) wp.push(`周=${lc.windows['weekly']}%`);
+      $('actCal').textContent = `${lc.label} (${wp.join(' / ')}) · ${fmtRel(lc.ts)}`;
+    } else {
+      $('actCal').textContent = '暂无校准';
+    }
+    const lr = act.last_reset;
+    if (lr) {
+      const wp = [];
+      if (lr.windows && lr.windows['5h'] != null) wp.push('5h');
+      if (lr.windows && lr.windows['weekly'] != null) wp.push('周');
+      $('actReset').textContent = `${lr.label} (重置${wp.join('+')}) · ${fmtRel(lr.ts)}`;
+      const ageSec = Math.floor(Date.now() / 1000) - Number(lr.ts || 0);
+      if (ageSec >= 0 && ageSec <= 43200) {
+        $('resetCelebrate').classList.add('show');
+        $('resetCelebrateSub').textContent = `${lr.label} · ${wp.join('+') || '额度'} 已重置（${fmtTs(lr.ts)} · ${fmtRel(lr.ts)}）`;
+        $('resetCelebrateWin').textContent = `${wp.join('+')} · 100%`;
+      } else {
+        $('resetCelebrate').classList.remove('show');
+      }
+    } else {
+      $('actReset').textContent = '尚未重置';
+      $('resetCelebrate').classList.remove('show');
+    }
+
+    const logs = act.recent_logs || [];
+    const box = $('activityLogBox');
+    if (!logs.length) {
+      box.innerHTML = '<div class="empty" style="padding:10px">暂无操作动态</div>';
+      return;
+    }
+    box.innerHTML = logs.map(it => {
+      const cls = it.action === 'reset' ? 'bad' : (it.action === 'calibrate' ? 'ok' : '');
+      const tag = it.action === 'reset' ? '重置' : (it.action === 'calibrate' ? '校准' : '同步');
+      return `<div class="log-row">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="tag ${cls}">${tag}</span>
+          <b>${esc(it.label)}</b>
+          <span style="color:var(--dim)">${esc(it.detail)}</span>
+        </div>
+        <span class="mono" style="font-size:11.5px;color:var(--dim2)">${fmtTs(it.ts)} (${fmtRel(it.ts)})</span>
+      </div>`;
+    }).join('');
+  }
+
+  function renderBillingTable(d){
+    const cur = d.billing.currency;
+    const tb = $('billBody');
+    if (!d.members || !d.members.length) {
+      tb.innerHTML = '<tr><td colspan="9" class="empty">暂无成员配置或上报数据</td></tr>';
+      return;
+    }
+    const rows = [];
+    d.members.forEach(m => {
+      const isOpen = STATE.openMembers.has(m.user_id);
+      const badges = [];
+      if (m.colab_fee > 0) badges.push('<span class="tag ok">Colab主号</span>');
+      if (m.exempt_fixed_seat) badges.push('<span class="tag">免坑位</span>');
+      if (m.device_count > 1) badges.push(`<span class="tag ok">${m.device_count}台设备</span>`);
+      if (m.calls === 0) badges.push('<span class="tag">待接入</span>');
+      if (m.unlisted) badges.push('<span class="tag warn">未登记</span>');
+      const p5 = Number(m.five_hour_share_pct || 0);
+      const st5 = m.five_hour_status || 'ok';
+      const p5Cls = st5 === 'limit' ? 'bad' : (st5 === 'warn' ? 'warn' : (p5 > 0 ? 'ok' : ''));
+      const p5Label = st5 === 'limit' ? '超75%红线' : (st5 === 'warn' ? '超50%需报备' : `${p5.toFixed(1)}%`);
+      const mergeBtn = (d.members.length > 1)
+        ? `<button class="btn sm ${m.unlisted ? 'primary' : ''}" style="margin-left:3px;padding:2px 7px;font-size:11px" data-mmerge-uid="${esc(m.user_id)}" data-mmerge-name="${esc(m.display_name)}" title="将该成员及其设备合并到另一个成员">${m.unlisted ? '合并归属' : '合并'}</button>`
+        : '';
+      rows.push(`
+        <tr class="member-row ${isOpen?'open':''}" data-uid="${esc(m.user_id)}">
+          <td><span class="chev">▶</span><b>${esc(m.display_name)}</b> <span class="mono" style="font-size:11px;color:var(--dim2)">${esc(m.user_id)}</span> ${badges.join(' ')} <button class="btn sm" style="margin-left:4px;padding:2px 7px;font-size:11px" data-mrename-uid="${esc(m.user_id)}" data-mrename-cur="${esc(m.display_name)}" title="修改成员显示名">改名</button>${mergeBtn}</td>
+          <td class="num mono">${m.colab_fee.toFixed(2)}</td>
+          <td class="num mono">${m.fixed_seat_fee.toFixed(2)}</td>
+          <td class="num mono">${m.floating_fee.toFixed(2)} <span style="color:var(--dim);font-size:11px">(${m.float_share_pct.toFixed(1)}%)</span></td>
+          <td class="num mono"><span class="tag ${p5Cls}" title="近5h个人消耗 $${Number(m.five_hour_api_usd||0).toFixed(2)}">${p5.toFixed(1)}%${st5!=='ok'?' · '+p5Label:''}</span></td>
+          <td class="num mono">$${m.api_usd.toFixed(2)}</td>
+          <td class="num mono">${fmtTok(m.total_tokens)}</td>
+          <td class="num mono"><b>${m.total_orig.toFixed(2)} ${esc(cur)}</b></td>
+          <td class="num mono" style="color:var(--ok);font-weight:750">¥${m.total_cny.toFixed(2)}</td>
+        </tr>
+      `);
+      const devSubRows = (m.devices && m.devices.length)
+        ? `<div style="font-size:12px;font-weight:650;color:var(--dim);margin:2px 0 6px">名下设备明细（已合并计入该成员总额）</div>
+           <table class="sub-table" style="margin-bottom:10px">
+             <thead><tr><th>设备名称</th><th>设备 ID</th><th>状态</th><th class="num">本月调用</th><th class="num">本月 Token</th><th class="num">等效 API ($)</th></tr></thead>
+             <tbody>${m.devices.map(dv => `
+               <tr>
+                 <td><b>${esc(dv.device_name)}</b></td>
+                 <td class="mono" style="font-size:11.5px;color:var(--dim)">${esc(dv.device_id)}</td>
+                 <td><span class="tag ${dv.online?'ok':''}">${dv.online?'在线':'离线'}</span></td>
+                 <td class="num mono">${dv.month_calls}</td>
+                 <td class="num mono">${fmtTok(dv.month_tokens)}</td>
+                 <td class="num mono">$${Number(dv.month_api_usd||0).toFixed(4)}</td>
+               </tr>
+             `).join('')}</tbody>
+           </table>`
+        : '';
+      const modelRows = (m.models && m.models.length)
+        ? m.models.map(mm => `
+            <tr>
+              <td>${esc(mm.label)} ${mm.billable ? '' : '<span class="tag free">免计费</span>'}</td>
+              <td class="num mono">${mm.calls}</td>
+              <td class="num mono">${fmtTok(mm.input_tokens)}</td>
+              <td class="num mono">${fmtTok(mm.cached_tokens)}</td>
+              <td class="num mono">${fmtTok(mm.thinking_tokens)}</td>
+              <td class="num mono">${fmtTok(mm.output_tokens)}</td>
+              <td class="num mono">${mm.billable ? ('$' + mm.api_usd.toFixed(4)) : '$0.0000'}</td>
+            </tr>
+          `).join('')
+        : '<tr><td colspan="7" style="color:var(--dim2);text-align:center">本月暂无调用记录</td></tr>';
+      rows.push(`
+        <tr class="detail-row ${isOpen?'open':''}" data-detail="${esc(m.user_id)}">
+          <td colspan="9">
+            <div class="detail-box">
+              ${devSubRows}
+              <table class="sub-table">
+                <thead><tr><th>模型</th><th class="num">调用次数</th><th class="num">未缓存 Input</th><th class="num">Cached</th><th class="num">Thinking (含于Out)</th><th class="num">总 Output</th><th class="num">等效 API ($)</th></tr></thead>
+                <tbody>${modelRows}</tbody>
+              </table>
+            </div>
+          </td>
+        </tr>
+      `);
+    });
+    tb.innerHTML = rows.join('');
+    tb.querySelectorAll('tr.member-row').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const uid = tr.dataset.uid;
+        if (STATE.openMembers.has(uid)) STATE.openMembers.delete(uid);
+        else STATE.openMembers.add(uid);
+        tr.classList.toggle('open');
+        const det = tb.querySelector(`tr[data-detail="${CSS.escape(uid)}"]`);
+        if (det) det.classList.toggle('open');
+      });
+    });
+    tb.querySelectorAll('[data-mrename-uid]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const uid = btn.dataset.mrenameUid;
+        const cur = btn.dataset.mrenameCur || '';
+        const next = window.prompt(`修改成员 (${uid}) 的显示名称：`, cur);
+        if (next === null) return;
+        const trimmed = next.trim();
+        if (!trimmed || trimmed === cur) return;
+        try {
+          await apiFetch('/api/member/rename', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({user_id: uid, display_name: trimmed}),
+          });
+          toast('成员名已改为：' + trimmed);
+          loadDashboard();
+        } catch (err) { toast('改名失败：' + err.message); }
+      });
+    });
+    tb.querySelectorAll('[data-mmerge-uid]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        openMergeModal(btn.dataset.mmergeUid, btn.dataset.mmergeName);
+      });
+    });
+  }
+
+  function renderDailyChart(d){
+    const pal = THEME_PALETTES[STATE.theme] || THEME_PALETTES['midautumn-moon'];
+    const COLORS = pal.series;
+    const canvas = $('dailyCanvas');
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(300, Math.floor(rect.width));
+    const H = Math.max(220, Math.floor(rect.height));
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, W, H);
+
+    const series = d.daily_series || [];
+    const members = d.members || [];
+    const userColor = {};
+    const userName = {};
+    members.forEach((m, idx) => { userColor[m.user_id] = COLORS[idx % COLORS.length]; userName[m.user_id] = m.display_name; });
+
+    $('dailyLegend').innerHTML = members.map((m, idx) =>
+      `<span class="legend-item"><i class="legend-dot" style="background:${COLORS[idx % COLORS.length]}"></i>${esc(m.display_name)}</span>`
+    ).join('');
+
+    BAR_HITBOXES = [];
+    if (!series.length) {
+      ctx.fillStyle = pal.axis;
+      ctx.font = '13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('本月暂无每日消耗数据', W / 2, H / 2);
+      return;
+    }
+
+    const pad = {t: 18, r: 16, b: 32, l: 48};
+    const cw = W - pad.l - pad.r;
+    const ch = H - pad.t - pad.b;
+    const maxVal = Math.max(0.1, ...series.map(s => s.total_usd)) * 1.15;
+
+    ctx.strokeStyle = pal.grid;
+    ctx.fillStyle = pal.axis;
+    ctx.font = '11px ui-monospace,monospace';
+    ctx.textAlign = 'right';
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + ch - (ch * i / 4);
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+      ctx.fillText('$' + (maxVal * i / 4).toFixed(maxVal < 5 ? 2 : 1), pad.l - 6, y + 4);
+    }
+
+    const slotW = cw / series.length;
+    const barW = Math.max(8, Math.min(34, slotW * 0.6));
+    const labelStep = Math.max(1, Math.ceil(series.length / 10));
+
+    series.forEach((day, idx) => {
+      const cx = pad.l + idx * slotW + slotW / 2;
+      const x = cx - barW / 2;
+      let accY = pad.t + ch;
+      const breakdown = [];
+      members.forEach(m => {
+        const val = (day.by_user && day.by_user[m.user_id]) || 0;
+        if (val <= 0) return;
+        const bh = (val / maxVal) * ch;
+        accY -= bh;
+        ctx.fillStyle = userColor[m.user_id];
+        ctx.fillRect(x, accY, barW, Math.max(1, bh));
+        breakdown.push({name: userName[m.user_id], val, color: userColor[m.user_id]});
+      });
+      BAR_HITBOXES.push({x: pad.l + idx * slotW, w: slotW, day: day.date, total: day.total_usd, breakdown});
+      if (idx % labelStep === 0 || idx === series.length - 1) {
+        ctx.fillStyle = pal.axis;
+        ctx.font = '11px ui-monospace,monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(day.date.slice(5), cx, H - 10);
+      }
+    });
+  }
+
+  $('dailyCanvas').addEventListener('mousemove', e => {
+    const rect = e.target.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const tip = $('dailyTip');
+    const hit = BAR_HITBOXES.find(b => mx >= b.x && mx <= b.x + b.w);
+    if (!hit) { tip.style.display = 'none'; return; }
+    tip.innerHTML = `<div style="font-weight:700;margin-bottom:4px">${esc(hit.day)} · 合计 $${hit.total.toFixed(3)}</div>` +
+      hit.breakdown.map(x => `<div style="display:flex;justify-content:space-between;gap:12px"><span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${x.color};margin-right:5px"></i>${esc(x.name)}</span><span class="mono">$${x.val.toFixed(3)}</span></div>`).join('');
+    tip.style.display = 'block';
+    tip.style.left = Math.min(rect.width - tip.offsetWidth - 8, Math.max(8, mx + 12)) + 'px';
+    tip.style.top = '12px';
+  });
+  $('dailyCanvas').addEventListener('mouseleave', () => { $('dailyTip').style.display = 'none'; });
+
+  function renderDonut(d){
+    const pal = THEME_PALETTES[STATE.theme] || THEME_PALETTES['midautumn-moon'];
+    const COLORS = pal.series;
+    const wrap = $('donutWrap');
+    const list = (d.model_breakdown || []).slice();
+    const byTok = STATE.donutMode === 'tokens';
+    const items = list.map(m => ({
+      label: m.label,
+      billable: m.billable,
+      val: byTok ? m.total_tokens : m.api_usd,
+      sub: byTok ? fmtTok(m.total_tokens) : ('$' + m.api_usd.toFixed(2)),
+    })).filter(x => x.val > 0);
+    const total = items.reduce((a, b) => a + b.val, 0);
+    if (!items.length || total <= 0) {
+      wrap.innerHTML = `<div class="empty">${byTok ? '暂无 Token 数据' : '暂无可计费消耗'}</div>`;
+      return;
+    }
+    const r = 68, cx = 92, cy = 92, C = 2 * Math.PI * r;
+    let offset = 0;
+    const circles = items.map((it, idx) => {
+      const len = (it.val / total) * C;
+      const col = COLORS[idx % COLORS.length];
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="21" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})" />`;
+      offset += len;
+      return seg;
+    }).join('');
+    const centerTxt = byTok ? fmtTok(total) : ('$' + total.toFixed(2));
+    const centerSub = byTok ? '总 Token' : '等效 USD';
+    const svg = `<svg width="184" height="184" viewBox="0 0 184 184">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${pal.grid}" stroke-width="21" />
+      ${circles}
+      <text x="${cx}" y="${cy-2}" text-anchor="middle" fill="${pal.center}" font-size="18" font-weight="800">${esc(centerTxt)}</text>
+      <text x="${cx}" y="${cy+16}" text-anchor="middle" fill="${pal.axis}" font-size="11">${esc(centerSub)}</text>
+    </svg>`;
+    const rows = items.map((it, idx) => {
+      const pct = (it.val / total * 100).toFixed(1) + '%';
+      return `<div class="donut-row">
+        <span style="display:flex;align-items:center;gap:7px;min-width:0"><i class="legend-dot" style="background:${COLORS[idx % COLORS.length]}"></i><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(it.label)}</span>${it.billable?'':'<span class="tag free">免计费</span>'}</span>
+        <span class="mono" style="white-space:nowrap"><b>${esc(it.sub)}</b> <span style="color:var(--dim)">${pct}</span></span>
+      </div>`;
+    }).join('');
+    wrap.innerHTML = svg + `<div class="donut-list">${rows}</div>`;
+  }
+
+  function renderDevices(d){
+    const grid = $('devGrid');
+    const prel = d.plugin_release || {};
+    const rel = prel.available ? prel : (d.client_release || {});
+    $('clientVerNote').textContent = `服务端托管最新插件 v${rel.version || '--'}（群友端自动静默升级） · 点击设备 ID 复制，点“改名”自定义设备名`;
+    const devs = d.devices || [];
+    if (!devs.length) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1">尚无设备上报记录。</div>';
+      return;
+    }
+    grid.innerHTML = devs.map(dv => {
+      const dotCls = dv.online ? 'on' : (dv.stale ? 'warn' : '');
+      const tags = [];
+      tags.push(`<span class="tag ${dv.online?'ok':''}">${dv.online ? '在线' : fmtRel(dv.last_seen_ts)}</span>`);
+      if (dv.outdated) tags.push('<span class="tag warn" title="旧版本仍可正常上传数据；可在 Antigravity 小面板点击「检查更新」在线升级">待在线升级(不影响上传)</span>');
+      if (dv.parser_mode === 'transcript_fallback') tags.push('<span class="tag warn">降级解析</span>');
+      else tags.push('<span class="tag">db主轨</span>');
+      return `<div class="dev-card">
+        <div class="dev-top">
+          <div class="dev-name"><i class="dot ${dotCls}"></i><span>${esc(dv.device_name)}</span></div>
+          <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;justify-content:flex-end">
+            <span style="font-size:12px;color:var(--dim)">${esc(dv.display_name)} <span class="mono" style="font-size:11px;opacity:.75">(${esc(dv.user_id)})</span></span>
+            <button class="btn sm" data-rename-id="${esc(dv.device_id)}" data-rename-cur="${esc(dv.device_name)}">改名</button>
+            <button class="btn sm" data-bind-id="${esc(dv.device_id)}" data-bind-name="${esc(dv.device_name)}" data-bind-uid="${esc(dv.user_id)}">归属</button>
+          </div>
+        </div>
+        <div class="dev-id-pill mono" data-copy="${esc(dv.device_id)}" title="点击复制专属设备 ID">
+          <span>ID: ${esc(dv.device_id)}</span>
+          <span style="font-size:11px;color:var(--dim)">复制</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">${tags.join('')}</div>
+        <div class="dev-meta">
+          <span>v${esc(dv.client_version)}</span>
+          <span>${esc(dv.os_info || '--')}</span>
+          <span>本月 ${dv.month_calls} 次 / ${fmtTok(dv.month_tokens)}</span>
+          <span>等效 $${dv.month_api_usd.toFixed(2)}</span>
+        </div>
+      </div>`;
+    }).join('');
+    grid.querySelectorAll('[data-copy]').forEach(el => {
+      el.addEventListener('click', () => copyText(el.dataset.copy, '已复制专属设备 ID：' + el.dataset.copy));
+    });
+    grid.querySelectorAll('[data-rename-id]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const did = btn.dataset.renameId;
+        const cur = btn.dataset.renameCur || '';
+        const next = window.prompt('请输入新的设备显示名称：', cur);
+        if (next === null) return;
+        const trimmed = next.trim();
+        if (!trimmed || trimmed === cur) return;
+        try {
+          await apiFetch('/api/device/rename', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({device_id: did, device_name: trimmed}),
+          });
+          toast('设备已改名为：' + trimmed);
+          loadDashboard();
+        } catch (e) { toast('改名失败：' + e.message); }
+      });
+    });
+    grid.querySelectorAll('[data-bind-id]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openBindModal(btn.dataset.bindId, btn.dataset.bindName, btn.dataset.bindUid);
+      });
+    });
+  }
+
+  async function copyText(txt, okMsg){
+    try { await navigator.clipboard.writeText(txt); toast(okMsg || '已复制'); }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove(); toast(okMsg || '已复制');
+    }
+  }
+
+  // 事件绑定
+  $('btnAuthSubmit').addEventListener('click', () => {
+    const tok = $('inpGroupToken').value.trim();
+    if (!tok) { $('authErr').textContent = '请输入口令'; return; }
+    $('authErr').textContent = '';
+    setToken(tok);
+    loadDashboard();
+  });
+  $('inpGroupToken').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAuthSubmit').click(); });
+  $('btnLogout').addEventListener('click', () => { setToken(''); $('inpGroupToken').value = ''; openModal('authModal'); });
+  $('btnRefresh').addEventListener('click', () => loadDashboard());
+  $('monthSelect').addEventListener('change', e => { STATE.month = e.target.value; loadDashboard(); });
+  $('btnCopyBill').addEventListener('click', () => {
+    if (!STATE.data || !STATE.data.wechat_bill_text) return;
+    copyText(STATE.data.wechat_bill_text, '群账单明细已复制，可直接粘贴到微信群！');
+  });
+  $('btnLogToggle').addEventListener('click', () => {
+    const box = $('activityLogBox');
+    const open = box.classList.toggle('open');
+    $('btnLogToggle').textContent = open ? '收起同步 / 校准 / 重置动态 ▴' : '查看同步 / 校准 / 重置动态 ▾';
+  });
+  $('donutMode').querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('donutMode').querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      STATE.donutMode = btn.dataset.mode;
+      if (STATE.data) renderDonut(STATE.data);
+    });
+  });
+
+  // 校准水位
+  $('btnCalibrate').addEventListener('click', () => {
+    $('calErr').textContent = '';
+    $('cal5h').value = '';
+    $('calWeek').value = '';
+    $('calReporter').value = localStorage.getItem(REPORTER_KEY) || '';
+    openModal('calModal');
+  });
+  $('btnCalSave').addEventListener('click', async () => {
+    const p5 = $('cal5h').value.trim();
+    const pw = $('calWeek').value.trim();
+    if (p5 === '' && pw === '') { $('calErr').textContent = '请至少填写 5 小时或周剩余百分比之一'; return; }
+    const rep = $('calReporter').value.trim() || '看板成员';
+    try { localStorage.setItem(REPORTER_KEY, rep); } catch (e) {}
+    $('calErr').textContent = '';
+    try {
+      const headers = {'Content-Type': 'application/json'};
+      const ap = $('calAdminPwd').value.trim();
+      if (ap) headers['X-Admin-Password'] = ap;
+      await apiFetch('/api/quota/calibrate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          pct_5h: p5 === '' ? null : Number(p5),
+          pct_weekly: pw === '' ? null : Number(pw),
+          reporter: rep,
+        }),
+      });
+      closeModal('calModal');
+      toast('水位校准已提交，自学习容量已更新！');
+      loadDashboard();
+    } catch (e) { $('calErr').textContent = e.message; }
+  });
+
+  // 防误触重置额度（必须输入“确认”二字）
+  $('resetWinSeg').querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $('resetWinSeg').querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      STATE.resetWin = btn.dataset.rw;
+    });
+  });
+  $('resetConfirmInput').addEventListener('input', e => {
+    $('btnResetExec').disabled = (e.target.value.trim() !== '确认');
+  });
+  $('btnReset').addEventListener('click', () => {
+    $('resetErr').textContent = '';
+    $('resetConfirmInput').value = '';
+    $('btnResetExec').disabled = true;
+    $('resetReporter').value = localStorage.getItem(REPORTER_KEY) || '';
+    openModal('resetModal');
+  });
+  $('btnResetExec').addEventListener('click', async () => {
+    const ctxt = $('resetConfirmInput').value.trim();
+    if (ctxt !== '确认') { $('resetErr').textContent = '请输入完整的「确认」二字'; return; }
+    const rep = $('resetReporter').value.trim() || '看板成员';
+    try { localStorage.setItem(REPORTER_KEY, rep); } catch (e) {}
+    $('resetErr').textContent = '';
+    try {
+      await apiFetch('/api/quota/reset', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({window: STATE.resetWin, confirm_text: ctxt, reporter: rep}),
+      });
+      closeModal('resetModal');
+      toast('所选窗口已重置为 100%！');
+      loadDashboard();
+    } catch (e) { $('resetErr').textContent = e.message; }
+  });
+
+  function getAdminPwdCache(){
+    try { return sessionStorage.getItem(ADMIN_PWD_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setAdminPwdCache(p){
+    try { if (p) sessionStorage.setItem(ADMIN_PWD_KEY, p); } catch (e) {}
+  }
+
+  function openBindModal(deviceId, deviceName, curUid){
+    STATE.bindDeviceId = deviceId;
+    $('bindErr').textContent = '';
+    $('bindDesc').textContent = `选择设备「${deviceName}」(${deviceId}) 所属的唯一成员 ID，该设备的所有用量将归入该成员名下。`;
+    const sel = $('bindTargetSelect');
+    const members = (STATE.data && STATE.data.members) || [];
+    const opts = members.map(m => `<option value="${esc(m.user_id)}" ${m.user_id===curUid?'selected':''}>${esc(m.display_name)} (${esc(m.user_id)})</option>`);
+    opts.push('<option value="__custom__">+ 输入其他成员 ID...</option>');
+    sel.innerHTML = opts.join('');
+    $('bindCustomWrap').style.display = 'none';
+    $('bindCustomUid').value = '';
+    $('bindAdminPwd').value = $('admPassword').value.trim() || getAdminPwdCache();
+    openModal('bindModal');
+  }
+  $('bindTargetSelect').addEventListener('change', e => {
+    $('bindCustomWrap').style.display = (e.target.value === '__custom__') ? 'flex' : 'none';
+  });
+  $('btnBindSave').addEventListener('click', async () => {
+    const selVal = $('bindTargetSelect').value;
+    const targetUid = selVal === '__custom__' ? $('bindCustomUid').value.trim() : selVal;
+    if (selVal === '__custom__' && !targetUid) { $('bindErr').textContent = '请输入目标 user_id'; return; }
+    const pwd = $('bindAdminPwd').value.trim();
+    if (!pwd) { $('bindErr').textContent = '请输入管理员密码'; return; }
+    $('bindErr').textContent = '';
+    try {
+      await apiFetch('/api/device/bind', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': pwd},
+        body: JSON.stringify({device_id: STATE.bindDeviceId, user_id: targetUid}),
+      });
+      setAdminPwdCache(pwd);
+      closeModal('bindModal');
+      toast(targetUid ? `设备已归属到 ${targetUid}，账单已合并重算！` : '已解除设备强绑定');
+      loadDashboard();
+    } catch (e) { $('bindErr').textContent = e.message; }
+  });
+
+  function openMergeModal(sourceUid, sourceName){
+    STATE.mergeSourceUid = sourceUid;
+    $('mergeErr').textContent = '';
+    $('mergeDesc').textContent = `将成员「${sourceName}」(${sourceUid}) 的历史与未来用量、别名及名下设备合并入目标成员，合并后只计 1 份坑位费，各设备依然单独展示。`;
+    const members = ((STATE.data && STATE.data.members) || []).filter(m => m.user_id !== sourceUid);
+    $('mergeTargetSelect').innerHTML = members.map(m => `<option value="${esc(m.user_id)}">${esc(m.display_name)} (${esc(m.user_id)})</option>`).join('');
+    $('mergeAdminPwd').value = $('admPassword').value.trim() || getAdminPwdCache();
+    openModal('mergeModal');
+  }
+  $('btnMergeSave').addEventListener('click', async () => {
+    const targetUid = $('mergeTargetSelect').value;
+    if (!targetUid) { $('mergeErr').textContent = '请选择目标成员'; return; }
+    const pwd = $('mergeAdminPwd').value.trim();
+    if (!pwd) { $('mergeErr').textContent = '请输入管理员密码'; return; }
+    $('mergeErr').textContent = '';
+    try {
+      await apiFetch('/api/member/merge', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': pwd},
+        body: JSON.stringify({source_user_id: STATE.mergeSourceUid, target_user_id: targetUid}),
+      });
+      setAdminPwdCache(pwd);
+      closeModal('mergeModal');
+      toast(`已将 ${STATE.mergeSourceUid} 合并入 ${targetUid}，账单已重算！`);
+      loadDashboard();
+    } catch (e) { $('mergeErr').textContent = e.message; }
+  });
+
+  // 管理员配置
+  $('btnAdmin').addEventListener('click', () => {
+    $('admErr').textContent = '';
+    if (!$('admPassword').value.trim()) $('admPassword').value = getAdminPwdCache();
+    openModal('adminModal');
+  });
+  $('btnLoadCfg').addEventListener('click', async () => {
+    const pwd = $('admPassword').value.trim();
+    if (!pwd) { $('admErr').textContent = '请输入管理员密码'; return; }
+    $('admErr').textContent = '';
+    try {
+      const res = await apiFetch('/api/config', {headers: {'X-Admin-Password': pwd}});
+      setAdminPwdCache(pwd);
+      const c = res.config;
+      STATE.loadedCfg = c;
+      $('cfgCurrency').value = c.currency || 'USD';
+      $('cfgBill').value = c.monthly_bill_amount ?? 199.99;
+      $('cfgFx').value = c.exchange_rate_cny ?? 7.25;
+      $('cfgBillingMode').value = c.billing_mode || 'ratio';
+      $('cfgSeatPerMem').value = c.fixed_seat_per_member ?? 100;
+      const cb = c.colab_buyout || {};
+      $('cfgColabOwner').value = cb.owner_user_id || 'owner';
+      $('cfgColabMode').value = cb.mode || 'percent';
+      $('cfgColabVal').value = cb.mode === 'fixed' ? (cb.fixed_amount ?? 0) : (cb.percent ?? 22.5);
+      $('cfgFixedRatio').value = c.fixed_seat_pool_ratio ?? 0.30;
+      $('cfgFloatRatio').value = c.floating_pool_ratio ?? 0.70;
+      const qp = c.quota_pool || {};
+      $('cfgTierName').value = qp.tier_name || 'Ultra 20x';
+      $('cfgTierMult').value = qp.tier_multiplier ?? 1.0;
+      $('cfgBase5h').value = qp.pro_baseline_5h_usd ?? 43.0;
+      $('cfgBaseWeek').value = qp.pro_baseline_weekly_usd ?? 200.0;
+      $('cfgWarn5h').value = qp.member_5h_warn_pct ?? 50.0;
+      $('cfgLimit5h').value = qp.member_5h_limit_pct ?? 75.0;
+      STATE.memJsonMode = false;
+      STATE.priceJsonMode = false;
+      $('memVisualWrap').style.display = 'block';
+      $('cfgMembers').style.display = 'none';
+      $('btnToggleMemJson').textContent = 'JSON 源码';
+      $('priceVisualWrap').style.display = 'block';
+      $('cfgPricing').style.display = 'none';
+      $('btnTogglePriceJson').textContent = 'JSON 源码';
+      renderMemberEditor(c.members || []);
+      renderPricingEditor(c.model_pricing || {});
+      $('cfgMembers').value = JSON.stringify(c.members || [], null, 2);
+      $('cfgPricing').value = JSON.stringify(c.model_pricing || {}, null, 2);
+      $('admFormWrap').style.display = 'block';
+      $('btnSaveCfg').style.display = 'inline-flex';
+      toast('配置已加载');
+    } catch (e) { $('admErr').textContent = e.message; }
+  });
+
+  function renderMemberEditor(list){
+    const box = $('memEditorList');
+    const items = Array.isArray(list) ? list : [];
+    box.innerHTML = '';
+    if (!items.length) addMemberRow({user_id: '', display_name: '', aliases: [], exempt_fixed_seat: false});
+    else items.forEach(m => addMemberRow(m));
+  }
+  function addMemberRow(m = {}){
+    const row = document.createElement('div');
+    row.className = 'cfg-row mem';
+    row.dataset.origUid = (m.user_id || '').trim();
+    row.innerHTML = `
+      <input type="text" class="mono mem-uid" placeholder="如 owner / member_a" value="${esc(m.user_id || '')}" />
+      <input type="text" class="mem-name" placeholder="显示名称" value="${esc(m.display_name || '')}" />
+      <label class="cfg-chk"><input type="checkbox" class="mem-exempt" ${m.exempt_fixed_seat ? 'checked' : ''} />免坑位</label>
+      <button class="btn sm danger mem-del" type="button" title="删除此成员">删除</button>
+    `;
+    row.querySelector('.mem-del').addEventListener('click', () => row.remove());
+    $('memEditorList').appendChild(row);
+  }
+  function collectMembersFromEditor(){
+    const rows = Array.from($('memEditorList').querySelectorAll('.cfg-row.mem'));
+    const out = [];
+    const seen = new Set();
+    const renames = {};
+    rows.forEach(row => {
+      const uid = row.querySelector('.mem-uid').value.trim();
+      const origUid = (row.dataset.origUid || '').trim();
+      const dname = row.querySelector('.mem-name').value.trim();
+      const exempt = row.querySelector('.mem-exempt').checked;
+      if (!uid && !dname) return;
+      if (!uid) throw new Error('成员列表中存在空 ID 的行，请填写或删除');
+      if (seen.has(uid.toLowerCase())) throw new Error(`成员 ID 重复：${uid}`);
+      seen.add(uid.toLowerCase());
+      out.push({user_id: uid, display_name: dname || uid, exempt_fixed_seat: exempt});
+      if (origUid && origUid.toLowerCase() !== uid.toLowerCase()) {
+        renames[origUid] = uid;
+      }
+    });
+    return {members: out, renames};
+  }
+  $('btnAddMemberRow').addEventListener('click', () => addMemberRow({}));
+  $('btnToggleMemJson').addEventListener('click', () => {
+    try {
+      if (!STATE.memJsonMode) {
+        const res = collectMembersFromEditor();
+        $('cfgMembers').value = JSON.stringify(res.members, null, 2);
+        STATE.memJsonMode = true;
+        $('memVisualWrap').style.display = 'none';
+        $('cfgMembers').style.display = 'block';
+        $('btnToggleMemJson').textContent = '可视化编辑';
+      } else {
+        const parsed = JSON.parse($('cfgMembers').value || '[]');
+        renderMemberEditor(parsed);
+        STATE.memJsonMode = false;
+        $('memVisualWrap').style.display = 'block';
+        $('cfgMembers').style.display = 'none';
+        $('btnToggleMemJson').textContent = 'JSON 源码';
+      }
+      $('admErr').textContent = '';
+    } catch (e) { $('admErr').textContent = '成员列表切换失败：' + e.message; }
+  });
+
+  function renderPricingEditor(pricing){
+    const p = pricing || {};
+    const fb = p.default_gemini_fallback || {};
+    $('fbBillable').checked = fb.billable !== false;
+    $('fbIn').value = fb.input_per_1m ?? 3.0;
+    $('fbCa').value = fb.cached_per_1m ?? 0.15;
+    $('fbOut').value = fb.output_per_1m ?? 15.0;
+    const box = $('priceEditorList');
+    box.innerHTML = '';
+    const rules = Array.isArray(p.rules) ? p.rules : [];
+    if (!rules.length) addPriceRow({});
+    else rules.forEach(r => addPriceRow(r));
+  }
+  function addPriceRow(r = {}){
+    const row = document.createElement('div');
+    row.className = 'cfg-row prc';
+    row.dataset.key = r.key || '';
+    row.dataset.enums = JSON.stringify(Array.isArray(r.enum_ids) ? r.enum_ids : []);
+    const matchStr = Array.isArray(r.match) ? r.match.join(', ') : '';
+    const billable = r.billable !== false;
+    row.innerHTML = `
+      <input type="text" class="prc-label" placeholder="如 Gemini 4 Carbon" value="${esc(r.label || '')}" />
+      <input type="text" class="mono prc-match" placeholder="关键词, 逗号隔开" value="${esc(matchStr)}" />
+      <label class="cfg-chk"><input type="checkbox" class="prc-bill" ${billable ? 'checked' : ''} />计费</label>
+      <input type="number" step="0.01" min="0" class="mono prc-in" value="${r.input_per_1m ?? 0}" ${billable ? '' : 'disabled'} />
+      <input type="number" step="0.005" min="0" class="mono prc-ca" value="${r.cached_per_1m ?? 0}" ${billable ? '' : 'disabled'} />
+      <input type="number" step="0.01" min="0" class="mono prc-out" value="${r.output_per_1m ?? 0}" ${billable ? '' : 'disabled'} />
+      <button class="btn sm danger prc-del" type="button" title="删除此模型规则">删除</button>
+    `;
+    const chk = row.querySelector('.prc-bill');
+    const nums = row.querySelectorAll('.prc-in,.prc-ca,.prc-out');
+    chk.addEventListener('change', () => { nums.forEach(inp => { inp.disabled = !chk.checked; }); });
+    row.querySelector('.prc-del').addEventListener('click', () => row.remove());
+    $('priceEditorList').appendChild(row);
+  }
+  function collectPricingFromEditor(){
+    const baseFb = (STATE.loadedCfg && STATE.loadedCfg.model_pricing && STATE.loadedCfg.model_pricing.default_gemini_fallback) || {};
+    const fb = Object.assign({}, baseFb, {
+      key: baseFb.key || 'gemini-other',
+      label: baseFb.label || 'Gemini 其他(兜底单价)',
+      billable: $('fbBillable').checked,
+      input_per_1m: Math.max(0, Number($('fbIn').value || 0)),
+      cached_per_1m: Math.max(0, Number($('fbCa').value || 0)),
+      output_per_1m: Math.max(0, Number($('fbOut').value || 0)),
+    });
+    const rules = [];
+    $('priceEditorList').querySelectorAll('.cfg-row.prc').forEach((row, idx) => {
+      const label = row.querySelector('.prc-label').value.trim();
+      const matchRaw = row.querySelector('.prc-match').value.trim();
+      const billable = row.querySelector('.prc-bill').checked;
+      if (!label && !matchRaw) return;
+      const matches = matchRaw ? matchRaw.split(/[,，]/).map(s => s.trim()).filter(Boolean) : (label ? [label.toLowerCase()] : []);
+      const key = (row.dataset.key || (matches[0] || label || ('model-' + idx))).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-|-$/g, '') || ('model-' + idx);
+      let enumIds = [];
+      try { enumIds = JSON.parse(row.dataset.enums || '[]'); } catch (e) { enumIds = []; }
+      rules.push({
+        key,
+        label: label || matches[0] || key,
+        match: matches,
+        enum_ids: enumIds,
+        billable,
+        input_per_1m: billable ? Math.max(0, Number(row.querySelector('.prc-in').value || 0)) : 0.0,
+        cached_per_1m: billable ? Math.max(0, Number(row.querySelector('.prc-ca').value || 0)) : 0.0,
+        output_per_1m: billable ? Math.max(0, Number(row.querySelector('.prc-out').value || 0)) : 0.0,
+      });
+    });
+    return {default_gemini_fallback: fb, rules};
+  }
+  $('btnAddPriceRow').addEventListener('click', () => addPriceRow({billable: true, input_per_1m: 3.0, cached_per_1m: 0.15, output_per_1m: 15.0}));
+  $('btnTogglePriceJson').addEventListener('click', () => {
+    try {
+      if (!STATE.priceJsonMode) {
+        $('cfgPricing').value = JSON.stringify(collectPricingFromEditor(), null, 2);
+        STATE.priceJsonMode = true;
+        $('priceVisualWrap').style.display = 'none';
+        $('cfgPricing').style.display = 'block';
+        $('btnTogglePriceJson').textContent = '可视化编辑';
+      } else {
+        const parsed = JSON.parse($('cfgPricing').value || '{}');
+        renderPricingEditor(parsed);
+        STATE.priceJsonMode = false;
+        $('priceVisualWrap').style.display = 'block';
+        $('cfgPricing').style.display = 'none';
+        $('btnTogglePriceJson').textContent = 'JSON 源码';
+      }
+      $('admErr').textContent = '';
+    } catch (e) { $('admErr').textContent = '价格映射切换失败：' + e.message; }
+  });
+  document.querySelectorAll('[data-tier]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = Number(btn.dataset.tier);
+      $('cfgTierMult').value = m;
+      $('cfgTierName').value = m === 1 ? 'AI Pro 1x (基准锚定)' : (m === 5 ? 'Google AI Ultra 5x' : 'Google AI Ultra 20x');
+    });
+  });
+  $('btnPreset27').addEventListener('click', () => {
+    $('cfgCurrency').value = 'CNY';
+    $('cfgBill').value = 1350;
+    $('cfgFx').value = 1.0;
+    $('cfgBillingMode').value = 'shares_residual';
+    $('cfgSeatPerMem').value = 100;
+    $('cfgColabMode').value = 'fixed';
+    $('cfgColabVal').value = 50;
+    $('cfgTierMult').value = 20;
+    $('cfgTierName').value = 'Google AI Ultra 20x (27份制)';
+    $('cfgBaseWeek').value = 65;
+    $('cfgWarn5h').value = 50;
+    $('cfgLimit5h').value = 75;
+    toast('已套用 27 份制 (¥1350) 预设，请核对 Colab 主号与 6 人名单后保存');
+  });
+  $('btnSaveCfg').addEventListener('click', async () => {
+    const pwd = $('admPassword').value.trim();
+    if (!pwd || !STATE.loadedCfg) return;
+    $('admErr').textContent = '';
+    try {
+      let members, uidRenames = {};
+      if (STATE.memJsonMode) {
+        members = JSON.parse($('cfgMembers').value);
+      } else {
+        const col = collectMembersFromEditor();
+        members = col.members;
+        uidRenames = col.renames;
+      }
+      const pricing = STATE.priceJsonMode ? JSON.parse($('cfgPricing').value) : collectPricingFromEditor();
+      const mode = $('cfgColabMode').value;
+      const cval = Number($('cfgColabVal').value || 0);
+      const updated = Object.assign({}, STATE.loadedCfg, {
+        currency: $('cfgCurrency').value.trim() || 'USD',
+        monthly_bill_amount: Number($('cfgBill').value || 0),
+        exchange_rate_cny: Number($('cfgFx').value || 7.25),
+        billing_mode: $('cfgBillingMode').value || 'ratio',
+        fixed_seat_per_member: Number($('cfgSeatPerMem').value || 100),
+        colab_buyout: {
+          owner_user_id: $('cfgColabOwner').value.trim() || 'owner',
+          mode,
+          percent: mode === 'percent' ? cval : (STATE.loadedCfg.colab_buyout?.percent ?? 22.5),
+          fixed_amount: mode === 'fixed' ? cval : (STATE.loadedCfg.colab_buyout?.fixed_amount ?? 0),
+        },
+        fixed_seat_pool_ratio: Number($('cfgFixedRatio').value || 0.30),
+        floating_pool_ratio: Number($('cfgFloatRatio').value || 0.70),
+        quota_pool: Object.assign({}, STATE.loadedCfg.quota_pool || {}, {
+          tier_name: $('cfgTierName').value.trim(),
+          tier_multiplier: Number($('cfgTierMult').value || 1),
+          pro_baseline_5h_usd: Number($('cfgBase5h').value || 43),
+          pro_baseline_weekly_usd: Number($('cfgBaseWeek').value || 200),
+          member_5h_warn_pct: Number($('cfgWarn5h').value || 50),
+          member_5h_limit_pct: Number($('cfgLimit5h').value || 75),
+        }),
+        members,
+        model_pricing: pricing,
+        _uid_renames: uidRenames,
+      });
+      await apiFetch('/api/config', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': pwd},
+        body: JSON.stringify({config: updated}),
+      });
+      closeModal('adminModal');
+      toast('配置已热更新，账单已实时重算！');
+      loadDashboard();
+    } catch (e) { $('admErr').textContent = '保存失败：' + e.message; }
+  });
+
+  window.addEventListener('resize', () => { if (STATE.data) renderDailyChart(STATE.data); });
+  loadDashboard();
+  setInterval(() => { if (getToken() && !document.hidden) loadDashboard(); }, 60000);
+})();
+</script>
+</body>
+</html>

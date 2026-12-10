@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "quota-pool": {
+      "command": "python",
+      "args": [
+        "${PLUGIN_ROOT}/mcp_server.py",
+        "--data-dir",
+        "${PLUGIN_DATA}"
+      ],
+      "env": {
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8"
+      }
+    }
+  }
+}

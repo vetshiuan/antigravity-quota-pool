@@ -1,0 +1,28 @@
+# Byte-compiled / Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local runtime state, logs, and SQLite databases
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+*.pid
+*.tmp
+state.json
+title_state.json
+
+# Generated distribution bundles & release artifacts
+dist-*/
+plugin_release/
+subs/
+*.zip
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

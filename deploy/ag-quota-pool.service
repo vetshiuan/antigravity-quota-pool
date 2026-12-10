@@ -1,0 +1,20 @@
+[Unit]
+Description=Antigravity Ultra 20x Quota Pool Server (Zero-Dependency Python)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ag-quota-pool
+ExecStart=/usr/bin/python3 /opt/ag-quota-pool/server.py --host 127.0.0.1 --port 8765 --config /opt/ag-quota-pool/server_config.json --db /opt/ag-quota-pool/billing.db
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+# 基础安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

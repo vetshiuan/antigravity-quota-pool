@@ -1,0 +1,118 @@
+{
+  "group_token": "CHANGE_ME_GROUP_TOKEN",
+  "admin_password": "CHANGE_ME_ADMIN_PASSWORD",
+  "timezone_offset_hours": 8,
+  "currency": "USD",
+  "monthly_bill_amount": 199.99,
+  "exchange_rate_cny": 7.25,
+  "colab_buyout": {
+    "owner_user_id": "owner",
+    "mode": "percent",
+    "percent": 22.5,
+    "fixed_amount": 0.0
+  },
+  "cloud_credit_claims": [
+    {
+      "user_id": "owner",
+      "amount": 0.0,
+      "note": "可选 Cloud 抵扣金认领"
+    }
+  ],
+  "billing_mode": "ratio",
+  "fixed_seat_per_member": 100.0,
+  "share_unit_price": 50.0,
+  "fixed_seat_pool_ratio": 0.30,
+  "floating_pool_ratio": 0.70,
+  "quota_pool": {
+    "tier_name": "AI Pro 1x (试跑锚定，上车改为 Ultra 20x)",
+    "tier_multiplier": 1.0,
+    "pro_baseline_5h_usd": 30.0,
+    "pro_baseline_weekly_usd": 131.5,
+    "lock_capacity_to_admin": true,
+    "auto_calibrate_capacity": false,
+    "allow_member_calibrate": true,
+    "member_5h_warn_pct": 50.0,
+    "member_5h_limit_pct": 75.0,
+    "missing_report_drop_threshold_pct": 15.0,
+    "device_offline_warn_hours": 48
+  },
+  "members": [
+    {
+      "user_id": "owner",
+      "display_name": "车长",
+      "exempt_fixed_seat": false
+    },
+    {
+      "user_id": "member_a",
+      "display_name": "群友A",
+      "exempt_fixed_seat": false
+    },
+    {
+      "user_id": "member_b",
+      "display_name": "群友B",
+      "exempt_fixed_seat": false
+    }
+  ],
+  "model_pricing": {
+    "default_gemini_fallback": {
+      "key": "gemini-other",
+      "label": "Gemini 其他(兜底单价)",
+      "billable": true,
+      "input_per_1m": 3.0,
+      "cached_per_1m": 0.15,
+      "output_per_1m": 15.0
+    },
+    "rules": [
+      {
+        "key": "gemini-4-carbon",
+        "label": "Gemini 4 Carbon",
+        "match": ["gemini-4-carbon", "gemini 4 carbon"],
+        "enum_ids": [],
+        "billable": true,
+        "input_per_1m": 4.0,
+        "cached_per_1m": 0.20,
+        "output_per_1m": 20.0
+      },
+      {
+        "key": "gemini-4-neon",
+        "label": "Gemini 4 Neon",
+        "match": ["gemini-4-neon", "gemini 4 neon"],
+        "enum_ids": [1532, 1533],
+        "billable": true,
+        "input_per_1m": 3.0,
+        "cached_per_1m": 0.15,
+        "output_per_1m": 15.0
+      },
+      {
+        "key": "gemini-4-hydrogen",
+        "label": "Gemini 4 Hydrogen",
+        "match": ["gemini-4-hydrogen", "gemini 4 hydrogen"],
+        "enum_ids": [1525, 1526, 1528, 1530],
+        "billable": true,
+        "input_per_1m": 1.5,
+        "cached_per_1m": 0.075,
+        "output_per_1m": 7.5
+      },
+      {
+        "key": "claude-opus",
+        "label": "Claude Opus (免计费)",
+        "match": ["claude-opus", "claude opus"],
+        "enum_ids": [1401],
+        "billable": false,
+        "input_per_1m": 0.0,
+        "cached_per_1m": 0.0,
+        "output_per_1m": 0.0
+      },
+      {
+        "key": "claude-sonnet",
+        "label": "Claude Sonnet (免计费)",
+        "match": ["claude-sonnet", "claude sonnet", "claude"],
+        "enum_ids": [],
+        "billable": false,
+        "input_per_1m": 0.0,
+        "cached_per_1m": 0.0,
+        "output_per_1m": 0.0
+      }
+    ]
+  }
+}

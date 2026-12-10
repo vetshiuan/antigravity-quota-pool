@@ -1,0 +1,11 @@
+{
+  "ag-quota-pool-sync": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python hook_trigger.py",
+        "timeout": 5
+      }
+    ]
+  }
+}
