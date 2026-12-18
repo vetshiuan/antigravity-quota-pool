@@ -306,14 +306,31 @@ tr.member-row.open .chev{transform:rotate(90deg);color:var(--p1)}
 .cfg-sec-head label{font-size:13px;font-weight:650;color:var(--txt)}
 .cfg-list{display:grid;gap:8px}
 .cfg-row{display:grid;gap:8px;align-items:center;padding:8px 10px;border-radius:10px;background:var(--surface-bg);border:1px solid var(--line)}
-.cfg-row.mem{grid-template-columns:1.2fr 1.3fr auto auto}
+.cfg-row.mem{grid-template-columns:1.1fr 1.2fr auto auto auto}
 .cfg-row.prc{grid-template-columns:1.2fr 1.6fr auto .75fr .75fr .75fr auto}
 @media(max-width:720px){.cfg-row.mem,.cfg-row.prc{grid-template-columns:1fr 1fr}}
 .cfg-row input{padding:5px 8px;font-size:12.5px;min-width:0;width:100%}
 .cfg-chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--dim);white-space:nowrap;cursor:pointer;user-select:none}
 .cfg-chk input{width:auto;margin:0;accent-color:var(--p1)}
 .cfg-hdr{display:grid;gap:8px;padding:0 10px 4px;font-size:11px;color:var(--dim2)}
-.cfg-hdr.mem{grid-template-columns:1.2fr 1.3fr 54px 52px}
+.cfg-hdr.mem{grid-template-columns:1.1fr 1.2fr 54px 66px 52px}
+.promo-bar{
+  margin-bottom:14px;padding:12px 16px;border-radius:14px;
+  border:1px solid color-mix(in srgb,var(--p1) 35%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--p1) 12%,transparent),color-mix(in srgb,var(--ok) 10%,transparent));
+  display:none;flex-direction:column;gap:8px
+}
+.promo-bar.show{display:flex}
+.promo-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.promo-title{font-weight:750;font-size:13.5px;color:var(--txt);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.promo-sub{font-size:12px;color:var(--dim)}
+.promo-track{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.promo-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--p1),var(--ok));transition:width .4s ease}
+.hint-banner{
+  margin-top:8px;padding:7px 10px;border-radius:9px;font-size:12px;line-height:1.45;
+  border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);
+  background:color-mix(in srgb,var(--ok) 10%,transparent);color:var(--txt)
+}
 .cfg-hdr.prc{grid-template-columns:1.2fr 1.6fr 48px .75fr .75fr .75fr 52px}
 @media(max-width:720px){.cfg-hdr{display:none}}
 .modal h3{margin:0 0 8px;font-size:17px}
@@ -340,6 +357,60 @@ tr.member-row.open .chev{transform:rotate(90deg);color:var(--p1)}
 .reset-celebrate.show{display:flex}
 .reset-celebrate .rc-title{font-weight:800;font-size:14.5px;color:var(--ok)}
 .reset-celebrate .rc-sub{font-size:12px;color:var(--txt);opacity:.88;margin-top:2px}
+/* 计费规则与算账说明 */
+.rules-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rules-body{margin-top:4px}
+.rules-collapsed .rules-body{display:none}
+.rule-pane{display:none}
+.rule-pane.active{display:block}
+.step-flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:12px}
+@media(max-width:1020px){.step-flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.step-flow{grid-template-columns:1fr}}
+.step-card{
+  background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:12px 13px;
+  display:flex;flex-direction:column;gap:5px;position:relative
+}
+.step-idx{
+  display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;
+  color:var(--p1);letter-spacing:.3px
+}
+.step-idx b{
+  display:inline-grid;place-items:center;width:19px;height:19px;border-radius:6px;
+  background:color-mix(in srgb,var(--p1) 18%,transparent);border:1px solid color-mix(in srgb,var(--p1) 42%,transparent);
+  font-size:11px
+}
+.step-title{font-size:13.5px;font-weight:750;color:var(--txt)}
+.step-val{font-size:16px;font-weight:800;color:var(--ok)}
+.step-desc{font-size:12px;color:var(--dim);line-height:1.5}
+.rule-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:780px){.rule-split{grid-template-columns:1fr}}
+.mode-box{
+  background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:13px 14px;
+  display:flex;flex-direction:column;gap:6px
+}
+.mode-box.is-active{
+  border-color:color-mix(in srgb,var(--ok) 58%,transparent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--ok) 9%,var(--surface-2)),color-mix(in srgb,var(--p1) 8%,var(--surface-2)))
+}
+.mode-box-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-weight:750;font-size:13.5px}
+.mode-box ul{margin:2px 0 0;padding-left:18px;font-size:12.5px;color:var(--dim);line-height:1.65}
+.mode-box li b{color:var(--txt)}
+.formula-strip{
+  padding:10px 13px;border-radius:11px;background:color-mix(in srgb,var(--p1) 8%,var(--surface-2));
+  border:1px dashed var(--line-hi);font-size:12.5px;color:var(--txt);line-height:1.6
+}
+.sim-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:14px;align-items:start}
+@media(max-width:860px){.sim-grid{grid-template-columns:1fr}}
+.sim-card{background:var(--surface-2);border:1px solid var(--line);border-radius:13px;padding:14px}
+.sim-presets{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:10px}
+.sim-out-row{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.sim-out-row:last-child{border-bottom:0}
+.sim-total{font-size:22px;font-weight:800;color:var(--ok)}
+.qa-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+@media(max-width:780px){.qa-grid{grid-template-columns:1fr}}
+.qa-card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.qa-card h4{margin:0 0 6px;font-size:13.5px;color:var(--txt)}
+.qa-card p{margin:0;font-size:12.5px;color:var(--dim);line-height:1.6}
 footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
 </style>
 </head>
@@ -362,6 +433,7 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       </select>
       <select id="monthSelect" aria-label="选择月份"></select>
       <button class="btn primary" id="btnRefresh">刷新</button>
+      <button class="btn" id="btnRules">计费规则</button>
       <button class="btn ok" id="btnCalibrate">校准水位</button>
       <button class="btn danger" id="btnReset">重置额度</button>
       <button class="btn" id="btnAdmin">管理配置</button>
@@ -383,10 +455,10 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
 
     <div class="reset-celebrate" id="resetCelebrate">
       <div>
-        <div class="rc-title">🎉 喜大普奔！额度已于今日重置</div>
+        <div class="rc-title">🎉 喜大普奔！周额度已于今日重置</div>
         <div class="rc-sub" id="resetCelebrateSub">--</div>
       </div>
-      <span class="tag ok" id="resetCelebrateWin">100% 满血</span>
+      <span class="tag ok" id="resetCelebrateWin">周额度 100% 满血</span>
     </div>
 
     <div class="rings-grid">
@@ -409,6 +481,7 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
             <span id="meta5hRight">--</span>
           </div>
           <div class="infer-tip" id="infer5h" style="display:none"></div>
+          <div class="hint-banner" id="hint5h" style="display:none"></div>
         </div>
       </div>
 
@@ -484,14 +557,30 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     </div>
   </section>
 
+  <!-- 拼车折算价 & 反重力池激活进度激励条 -->
+  <section class="promo-bar" id="floatPromoBar">
+    <div class="promo-top">
+      <div class="promo-title">
+        <span id="promoTitle">反重力按量池激活进度</span>
+        <span class="tag ok mono" id="promoRateTag">--</span>
+        <span class="tag mono" id="promoCapTag">--</span>
+      </div>
+      <div class="promo-sub mono" id="promoSub">--</div>
+    </div>
+    <div class="promo-track"><div class="promo-fill" id="promoFill" style="width:0%"></div></div>
+  </section>
+
   <!-- 月底三段式结算总览 -->
   <section class="panel">
     <div class="sec-head">
       <div>
         <h2>月底三段式结算总览</h2>
-        <div class="sec-note">点击成员行展开模型明细；点「改名」随时修改成员昵称（Claude 仅计 Token 不计费）</div>
+        <div class="sec-note" id="billSecNote">点击成员行展开模型明细；点「改名」随时修改成员昵称（Claude 仅计 Token 不计费）</div>
       </div>
-      <button class="btn primary" id="btnCopyBill">复制群账单明细</button>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="btnJumpRules" type="button">📖 计算规则与试算</button>
+        <button class="btn primary" id="btnCopyBill">复制群账单明细</button>
+      </div>
     </div>
     <div class="table-wrap">
       <table>
@@ -510,6 +599,94 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
         </thead>
         <tbody id="billBody"></tbody>
       </table>
+    </div>
+  </section>
+
+  <!-- 全员可见：拼车计费方式与分账规则说明 -->
+  <section class="panel" id="billingRulesSection">
+    <div class="sec-head">
+      <div>
+        <h2>拼车计费方式与分账规则说明 <span class="tag ok" id="rulesModeBadge">封顶防暴击 + 残差均摊</span></h2>
+        <div class="sec-note" id="rulesSecNote">实时套用当前套餐与汇率参数 · 所有登录成员均可直接查看账单公式、模型单价与试算费用</div>
+      </div>
+      <div class="rules-head-actions">
+        <div class="seg" id="rulesTabBar">
+          <button class="active" type="button" data-rule-tab="formula">四步算账公式</button>
+          <button type="button" data-rule-tab="sim">个人费用试算</button>
+          <button type="button" data-rule-tab="pricing">模型单价与口径</button>
+          <button type="button" data-rule-tab="quota">水位与常见 Q&amp;A</button>
+        </div>
+        <button class="btn sm" type="button" id="btnToggleRulesBody">收起</button>
+      </div>
+    </div>
+    <div class="rules-body">
+      <div class="rule-pane active" id="rulePaneFormula">
+        <div class="step-flow" id="rulesStepFlow"></div>
+        <div class="rule-split" id="rulesModeCompare"></div>
+        <div class="formula-strip" id="rulesFormulaSummary">正在加载本月实时计算公式…</div>
+      </div>
+      <div class="rule-pane" id="rulePaneSim">
+        <div class="sim-grid">
+          <div class="sim-card">
+            <div style="font-weight:750;font-size:13.5px;margin-bottom:8px">快速代入场景（按当前车队真实池子试算）</div>
+            <div class="sim-presets">
+              <button class="btn sm" type="button" id="btnSimCurrent">代入本月当前实况</button>
+              <button class="btn sm" type="button" id="btnSimQuiet">冷清月示例 ($40)</button>
+              <button class="btn sm" type="button" id="btnSimFull">活跃翻倍示例 (2×满载线)</button>
+            </div>
+            <div class="form-grid" style="margin:8px 0 0">
+              <div class="field"><label>模拟「我的」等效 API 消耗 ($)</label><input id="simMyUsd" type="number" step="1" min="0" value="20" /></div>
+              <div class="field"><label>模拟「全车」总等效 API ($)</label><input id="simTotalUsd" type="number" step="5" min="0" value="80" /></div>
+              <div class="field" style="grid-column:1/-1">
+                <label>模拟成员角色</label>
+                <select id="simRole">
+                  <option value="active">全功能反重力成员（付坑位 + 按量 + 冷清残差均摊）</option>
+                  <option value="colab">Colab 主号成员（全功能 + 固定 Colab 认领）</option>
+                  <option value="seat_only">仅坑位成员 seat_only（锁定固定坑位费，不摊残差）</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="sim-card" id="simResultBox"></div>
+        </div>
+      </div>
+      <div class="rule-pane" id="rulePanePricing">
+        <div class="table-wrap" style="margin-bottom:12px">
+          <table class="sub-table">
+            <thead>
+              <tr>
+                <th>模型系列 / 规则</th>
+                <th>计费状态</th>
+                <th class="num">未缓存 Input (/1M)</th>
+                <th class="num">缓存命中 Cached (/1M)</th>
+                <th class="num">总 Output (/1M · 已含 Thinking)</th>
+              </tr>
+            </thead>
+            <tbody id="rulesPricingBody"></tbody>
+          </table>
+        </div>
+        <div class="qa-grid">
+          <div class="qa-card">
+            <h4>1. 等效 API 美元怎么算？</h4>
+            <p><code>等效 USD = (未缓存 Input × P_in + 缓存 Cached × P_ca + 总 Output × P_out) ÷ 1,000,000</code>。<br/>注意：这里的「等效 USD」不是实付美元，仅作为不同模型之间的算力权重和封顶计价基准。</p>
+          </div>
+          <div class="qa-card">
+            <h4>2. 为什么不会对 Thinking 双倍计费？</h4>
+            <p>实测 Antigravity 本地数据库的 <code>output_tokens</code> <strong>已经包含</strong> <code>thinking_tokens</code>，且 <code>input_tokens</code> 与 <code>cached_tokens</code> 互斥，服务端严禁再次累加思考 Token。Claude 系列默认免计费（仅统计 Token 数量）。</p>
+          </div>
+          <div class="qa-card">
+            <h4>3. 多台电脑 / 切个人号怎么防串账？</h4>
+            <p>家庭组每人登录自己的 Google 邮箱，系统以白名单邮箱为唯一归账 ID。同一人两台电脑用同一账号会自动合并账单、只收 1 份坑位费；切回个人号时客户端自动静默跳过，绝不混入拼车账单。</p>
+          </div>
+          <div class="qa-card">
+            <h4>4. 隐私红线：插件到底上传了什么？</h4>
+            <p>仅采集脱敏后的 Token 数值、模型名、时间戳与设备短哈希（<code>dev-xxx</code>），<strong>绝不读取或上传任何对话正文、Prompt 或代码</strong>。任意成员可随时执行 <code>python3 client_agent.py --inspect</code> 离线自检。</p>
+          </div>
+        </div>
+      </div>
+      <div class="rule-pane" id="rulePaneQuota">
+        <div class="qa-grid" id="rulesQuotaQaGrid"></div>
+      </div>
     </div>
   </section>
 
@@ -644,29 +821,32 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     </div>
     <div id="admFormWrap" style="display:none;margin-top:14px">
       <div class="form-grid">
-        <div class="field"><label>币种</label><input id="cfgCurrency" type="text" /></div>
+        <div class="field"><label>账单币种</label><input id="cfgCurrency" type="text" /></div>
         <div class="field"><label>月度总账单</label><input id="cfgBill" type="number" step="0.01" /></div>
         <div class="field"><label>CNY 汇率</label><input id="cfgFx" type="number" step="0.01" /></div>
+        <div class="field"><label>坑位/Colab 结算币种</label>
+          <select id="cfgFeeCurrency"><option value="CNY">CNY 人民币（按汇率折合后扣人民币）</option><option value="">跟随账单原币种</option></select>
+        </div>
         <div class="field"><label>分账模式</label>
-          <select id="cfgBillingMode"><option value="shares_residual">27份制（扣固定坑位+Colab后全进按量池）</option><option value="ratio">比例制（固定% + 浮动%）</option></select>
+          <select id="cfgBillingMode"><option value="shares_residual">固定坑位制（扣坑位+Colab后全进按量池）</option><option value="ratio">比例制（固定% + 浮动%）</option></select>
         </div>
-        <div class="field"><label>单人固定坑位费（27份制生效）</label><input id="cfgSeatPerMem" type="number" step="1" /></div>
-        <div class="field"><label>Colab 主号 user_id</label><input id="cfgColabOwner" type="text" /></div>
+        <div class="field"><label>单人基础坑位费（固定坑位制生效）</label><input id="cfgSeatPerMem" type="number" step="1" /></div>
+        <div class="field"><label>反重力封顶单价 (¥/$1，0=不封顶)</label><input id="cfgUnitCap" type="number" step="0.1" min="0" /></div>
+        <div class="field"><label>Colab 主号（邮箱 ID）</label><input id="cfgColabOwner" type="text" /></div>
         <div class="field"><label>Colab 买断方式</label>
-          <select id="cfgColabMode"><option value="percent">按总账单比例 (%)</option><option value="fixed">固定金额</option></select>
+          <select id="cfgColabMode"><option value="fixed">固定金额</option><option value="percent">按总账单比例 (%)</option></select>
         </div>
-        <div class="field"><label>Colab 比例(%) / 固定金额</label><input id="cfgColabVal" type="number" step="0.1" /></div>
+        <div class="field"><label>Colab 固定金额 / 比例(%)</label><input id="cfgColabVal" type="number" step="0.1" /></div>
         <div class="field"><label>固定席位池占比（比例制生效）</label><input id="cfgFixedRatio" type="number" step="0.05" /></div>
         <div class="field"><label>浮动算力池占比（比例制生效）</label><input id="cfgFloatRatio" type="number" step="0.05" /></div>
       </div>
 
       <div style="margin:12px 0 8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <span style="font-weight:650;font-size:13px">套餐水位倍率与上限（仅管理员可修改，成员校准不会篡改上限）</span>
+        <span style="font-weight:650;font-size:13px">套餐档位一键切换开关（自动联动总账单、坑位费、Colab 金额与倍率）</span>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="btn sm" type="button" id="btnPreset5x">Ultra 5x (799 HKD · 坑位¥75 · Colab¥25)</button>
+          <button class="btn sm" type="button" id="btnPreset20x">Ultra 20x (1588 HKD · 坑位¥100 · Colab¥50)</button>
           <button class="btn sm" type="button" data-tier="1">AI Pro 1x</button>
-          <button class="btn sm" type="button" data-tier="5">Ultra 5x</button>
-          <button class="btn sm" type="button" data-tier="20">Ultra 20x</button>
-          <button class="btn sm ok" type="button" id="btnPreset27">套用 Ultra 20x · 27份制 (¥1350)</button>
         </div>
       </div>
       <div class="form-grid">
@@ -676,11 +856,36 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
         <div class="field"><label>Pro 基准周容量 ($)</label><input id="cfgBaseWeek" type="number" step="1" /></div>
         <div class="field"><label>单人 5h 常规提醒线 (%)</label><input id="cfgWarn5h" type="number" step="1" /></div>
         <div class="field"><label>单人 5h 报备上限 (%)</label><input id="cfgLimit5h" type="number" step="1" /></div>
+        <div class="field" style="grid-column:1/-1"><label>允许上报的家庭组邮箱（逗号分隔，支持 * 通配符，留空不限制）</label><input id="cfgAllowedEmails" type="text" placeholder="如：owner@example.com, member_a@example.com" /></div>
+        <div class="field" style="grid-column:1/-1"><label>允许同步 5h/周水位的指定邮箱（留空则沿用上方白名单，建议仅填车长主号）</label><input id="cfgQuotaSyncEmails" type="text" placeholder="如：owner@example.com" /></div>
+      </div>
+
+      <div class="cfg-sec" style="border-color:color-mix(in srgb,var(--bad) 36%,transparent)">
+        <div class="cfg-sec-head">
+          <label>新拼车周期：全员用量重置 + 套餐额度重置</label>
+          <span class="sec-note" id="cfgStartLabel">当前起算起点：未限制</span>
+        </div>
+        <div class="sec-note" style="margin-bottom:8px">清理起算时间之前的所有历史用量与水位锚点，拦截旧设备补传历史记录，并将 5h / 周池重置为 100%。</div>
+        <div class="form-grid" style="margin:6px 0 0">
+          <div class="field"><label>新周期起算时间（本地时区）</label><input id="cfgResetStart" type="datetime-local" /></div>
+          <div class="field"><label>输入「确认」解锁执行</label><input id="cfgResetConfirm" type="text" placeholder="请输入：确认" autocomplete="off" /></div>
+          <div class="field" style="justify-content:flex-end"><button class="btn danger" type="button" id="btnBillingReset" disabled>执行全量重置</button></div>
+        </div>
+      </div>
+
+      <div style="margin:12px 0 8px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <span style="font-weight:650;font-size:13px">车队共享免费标题翻译（开启后全组免填个人 Key，通过服务端代理调用）</span>
+        <label class="cfg-chk"><input id="cfgSharedTtEnabled" type="checkbox" />启用全组共享翻译</label>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>共享 API Key（留空保留已存 Key）</label><input id="cfgSharedTtKey" type="password" placeholder="pk-... 或 sk-..." autocomplete="off" /></div>
+        <div class="field"><label>模型</label><input id="cfgSharedTtModel" type="text" placeholder="deepseek-ai/DeepSeek-V3.2" /></div>
+        <div class="field" style="grid-column:1/-1"><label>API Base</label><input id="cfgSharedTtBase" type="text" placeholder="https://api.siliconflow.cn/v1" /></div>
       </div>
 
       <div class="cfg-sec">
         <div class="cfg-sec-head">
-          <label>成员名单（每人唯一 ID，可绑定多台设备）</label>
+          <label>成员名单（每人唯一 ID，建议直接填家庭组 Google 邮箱，支持多设备自动归并）</label>
           <div style="display:flex;gap:6px">
             <button class="btn sm primary" type="button" id="btnAddMemberRow">+ 添加成员</button>
             <button class="btn sm" type="button" id="btnToggleMemJson">JSON 源码</button>
@@ -688,7 +893,7 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
         </div>
         <div class="sec-note" style="margin-bottom:8px">每个人只使用一个唯一 ID；修改成员 ID 后，名下设备、历史账单与客户端配置会自动统一对齐到新 ID。</div>
         <div id="memVisualWrap">
-          <div class="cfg-hdr mem"><span>唯一成员 ID</span><span>显示名称</span><span>免坑位</span><span></span></div>
+          <div class="cfg-hdr mem"><span>唯一成员 ID</span><span>显示名称</span><span>免坑位</span><span>仅坑位</span><span></span></div>
           <div class="cfg-list" id="memEditorList"></div>
         </div>
         <textarea id="cfgMembers" rows="5" class="mono" style="font-size:12px;width:100%;display:none"></textarea>
@@ -786,7 +991,7 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     'rainbow':        {series: ['#22d3ee','#c084fc','#ff5e7e','#34d399','#fbbf24','#60a5fa'], axis:'#b7c5da', grid:'rgba(255,255,255,0.11)', center:'#f8fafc'},
     'blue-porcelain': {series: ['#22528c','#a8342a','#3d7d94','#6f9bc4','#b37214','#24725a'], axis:'#53667d', grid:'rgba(28,68,124,0.11)', center:'#1a2738'}
   };
-  let STATE = { data: null, month: '', donutMode: 'usd', openMembers: new Set(), loadedCfg: null, resetWin: '5h', theme: 'midautumn-moon', bindDeviceId: '', mergeSourceUid: '', memJsonMode: false, priceJsonMode: false };
+  let STATE = { data: null, month: '', donutMode: 'usd', openMembers: new Set(), loadedCfg: null, resetWin: '5h', theme: 'midautumn-moon', bindDeviceId: '', mergeSourceUid: '', memJsonMode: false, priceJsonMode: false, simTouched: false };
   let BAR_HITBOXES = [];
 
   const $ = id => document.getElementById(id);
@@ -906,21 +1111,318 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       : '';
 
     const b = d.billing;
+    const feeCur = (b.fee_currency || b.currency || 'CNY').toUpperCase();
+    const feeIsCny = feeCur === 'CNY';
+    const fmtFee = v => feeIsCny ? `¥${Number(v || 0).toFixed(2)}` : `${Number(v || 0).toFixed(2)} ${feeCur}`;
     $('kpiTotalBill').textContent = `${b.monthly_bill_amount.toFixed(2)} ${b.currency}`;
-    $('kpiTotalCny').textContent = `汇率 ${b.exchange_rate_cny} · 折合 ¥${b.monthly_bill_cny.toFixed(2)}`;
-    $('kpiPublicLabel').textContent = b.billing_mode === 'shares_residual' ? '公共净月费（27份制 · 坑位+按量）' : '公共净月费（固定席位 + 浮动）';
-    $('kpiPublicBill').textContent = `${b.public_net_bill.toFixed(2)} ${b.currency}`;
-    $('kpiSplitSub').textContent = `Colab ${b.colab_buyout_amount.toFixed(2)} · 坑位 ${b.fixed_seat_pool_amount.toFixed(2)} · 反重力池 ${b.floating_pool_amount.toFixed(2)}`;
+    $('kpiTotalCny').textContent = `汇率 ${b.exchange_rate_cny} · 折合 ¥${b.monthly_bill_cny.toFixed(2)}` + (b.billing_start_str ? ` · 起算 ${b.billing_start_str}` : '');
+    $('kpiPublicLabel').textContent = b.billing_mode === 'shares_residual' ? '公共净月费（坑位 + 反重力池）' : '公共净月费（固定席位 + 浮动）';
+    $('kpiPublicBill').textContent = fmtFee(b.public_net_bill);
+    $('kpiSplitSub').textContent = `Colab ${fmtFee(b.colab_buyout_amount)} · 坑位 ${fmtFee(b.fixed_seat_pool_amount)} · 反重力池 ${fmtFee(b.floating_pool_amount)}`;
+    if ($('billSecNote')) {
+      $('billSecNote').textContent = (b.billing_start_str ? `本周期自 ${b.billing_start_str} 起算 · ` : '') + '点击成员行展开模型明细；点「改名」随时修改成员昵称（Claude 仅计 Token 不计费）';
+    }
     $('kpiApiUsd').textContent = `$${b.total_api_usd.toFixed(2)}`;
     $('kpiCallsSub').textContent = `总调用 ${b.total_calls} 次 · Claude 仅计 Token 不计费`;
     $('kpiTokens').textContent = fmtTok(b.total_tokens);
     const onCnt = (d.devices || []).filter(x => x.online).length;
     $('kpiDevicesSub').textContent = `已注册 ${(d.devices||[]).length} 台设备 · ${onCnt} 台在线`;
 
+    // 渲染拼车折算价 & 按量池激活进度条
+    const pBar = $('floatPromoBar');
+    if (b.billing_mode === 'shares_residual' && Number(b.floating_pool_amount || 0) > 0) {
+      pBar.classList.add('show');
+      const cap = Number(b.floating_unit_price_cap || 0);
+      const eff = Number(b.effective_unit_price || 0);
+      const fold = Number(b.official_discount_fold || 0);
+      const actPct = Math.max(0, Math.min(100, Number(b.floating_activation_pct || 0)));
+      const remUsd = Number(b.floating_usd_to_full_load || 0);
+      const resPool = Number(b.floating_residual_pool || 0);
+      const actCnt = Number(b.active_pool_member_count || 0);
+      $('promoFill').style.width = `${actPct.toFixed(1)}%`;
+      if (eff > 0) {
+        const effStr = feeIsCny ? `¥${eff.toFixed(2)}/$1` : `${eff.toFixed(2)} ${feeCur}/$1`;
+        $('promoRateTag').textContent = `当前 ${effStr}` + (fold > 0 ? ` · 约官方 ${fold.toFixed(1)} 折` : '');
+      } else {
+        $('promoRateTag').textContent = '本月待开启消耗';
+      }
+      if (cap > 0) {
+        const capStr = feeIsCny ? `¥${cap}/$1` : `${cap} ${feeCur}/$1`;
+        $('promoCapTag').textContent = `封顶 ${capStr} 防冷清暴击`;
+        if (b.floating_cap_triggered) {
+          $('promoTitle').textContent = `⚡ 反重力池激活 ${actPct.toFixed(1)}%（冷清保护生效中）`;
+          $('promoSub').textContent = `全车再用 $${remUsd.toFixed(1)} 即满载切纯按量 · 当前闲置残差 ${fmtFee(resPool)} 由 ${actCnt} 位反重力成员均摊`;
+        } else {
+          $('promoTitle').textContent = '🎉 反重力池已 100% 满载激活（闲置均摊 ¥0）';
+          $('promoSub').textContent = `全组已用 $${Number(b.total_api_usd || 0).toFixed(2)} · 越用折算单价越低，放心多用！`;
+        }
+      } else {
+        $('promoCapTag').textContent = '纯按量模式';
+        $('promoTitle').textContent = '反重力按量池（0 门槛纯按量）';
+        $('promoSub').textContent = `反重力池总额 ${fmtFee(b.floating_pool_amount)} · 全组已用 $${Number(b.total_api_usd || 0).toFixed(2)}`;
+      }
+    } else {
+      pBar.classList.remove('show');
+    }
+
     renderBillingTable(d);
+    renderBillingRules(d);
     renderDailyChart(d);
     renderDonut(d);
     renderDevices(d);
+  }
+
+  function renderBillingRules(d){
+    const b = d.billing || {};
+    const q = d.quota || {};
+    const feeCur = (b.fee_currency || b.currency || 'CNY').toUpperCase();
+    const feeIsCny = feeCur === 'CNY';
+    const fmtFee = v => feeIsCny ? `¥${Number(v || 0).toFixed(2)}` : `${Number(v || 0).toFixed(2)} ${feeCur}`;
+    const isShares = b.billing_mode === 'shares_residual';
+    const cap = Number(b.floating_unit_price_cap || 0);
+    const colabAmt = Number(b.colab_buyout_amount || 0);
+    const cloudAmt = Number(b.cloud_claims_total || 0);
+    const seatCnt = Number(b.seat_member_count || (d.members || []).filter(m => !m.exempt_fixed_seat).length || 0);
+    const seatOnlyCnt = Number(b.seat_only_member_count || 0);
+    const actCnt = Math.max(1, Number(b.active_pool_member_count || 1));
+    const totalUsd = Number(b.total_api_usd || 0);
+    const floatPool = Number(b.floating_pool_amount || 0);
+    const fullLoadUsd = Number(b.floating_full_load_usd || 0);
+    const perResidual = (b.floating_cap_triggered && actCnt > 0) ? (Number(b.floating_residual_pool || 0) / actCnt) : (b.floating_fallback_equal && actCnt > 0 ? floatPool / actCnt : 0);
+    const colabOwnerObj = (d.members || []).find(m => m.user_id === b.colab_owner_user_id);
+    const colabOwnerName = colabOwnerObj ? colabOwnerObj.display_name : (b.colab_owner_user_id || '主号');
+
+    if ($('rulesModeBadge')) {
+      $('rulesModeBadge').textContent = !isShares ? '比例切分模式' : (cap > 0 ? `封顶 ${fmtFee(cap).replace('.00','')}/$1 + 残差均摊` : '固定坑位 + 纯按量');
+    }
+    if ($('rulesSecNote')) {
+      const startPart = b.billing_start_str ? `起算 ${b.billing_start_str} · ` : '';
+      $('rulesSecNote').textContent = `${startPart}当前套用 ${q.tier_name || 'AI Ultra'} 实配参数 · 所有成员登录后均可直接查看公式与试算`;
+    }
+
+    // 1. 四步算账卡片
+    const sameCny = String(b.currency || '').toUpperCase() === 'CNY' && Math.abs(Number(b.exchange_rate_cny || 1) - 1) < 1e-4;
+    const step1Val = feeIsCny ? fmtFee(b.monthly_bill_cny) : `${Number(b.monthly_bill_amount || 0).toFixed(2)} ${esc(b.currency)}`;
+    const step1Desc = sameCny
+      ? `人民币直算账单，月费总额 ${fmtFee(b.monthly_bill_cny)}。`
+      : `${Number(b.monthly_bill_amount || 0).toFixed(2)} ${esc(b.currency)} × 汇率 ${b.exchange_rate_cny} = ${fmtFee(b.monthly_bill_cny)}（汇率差额自动进按量池，多退少补）。`;
+    const step2Desc = colabAmt > 0 || cloudAmt > 0
+      ? `先剥离 Colab 买断 ${fmtFee(colabAmt)}（归属 ${esc(colabOwnerName)}）${cloudAmt > 0 ? ` 与 Cloud 抵扣 ${fmtFee(cloudAmt)}` : ''}，其余进入公共分摊。`
+      : `本期未配置额外独占买断，总账单全部进入公共净月费。`;
+    const step3Title = isShares ? '扣除固定基础坑位池' : '按比例切分固定席位池';
+    const step3Desc = isShares
+      ? `共 ${seatCnt} 人缴纳基础坑位（${fmtFee(b.fixed_seat_per_member)}/人${seatOnlyCnt > 0 ? `，含 ${seatOnlyCnt} 人仅坑位锁定固定价` : ''}），剩余全部归入反重力按量池。`
+      : `按 ${(Number(b.fixed_seat_pool_ratio || 0) * 100).toFixed(0)}% 切分固定席位，${seatCnt} 人均摊，其余进入浮动算力池。`;
+    const step4Val = isShares && cap > 0
+      ? (b.floating_cap_triggered ? `激活 ${Number(b.floating_activation_pct || 0).toFixed(1)}%` : '100% 满载')
+      : fmtFee(floatPool);
+    const step4Desc = isShares && cap > 0
+      ? (b.floating_cap_triggered
+          ? `当前为冷清月封顶保护：按量 ${fmtFee(b.floating_usage_total)}（${fmtFee(cap)}/$1），闲置残差 ${fmtFee(b.floating_residual_pool)} 由 ${actCnt} 位反重力成员均摊 ${fmtFee(perResidual)}/人。`
+          : `全车已跨过 $${fullLoadUsd.toFixed(2)} 满载线，闲置均摊归 ${fmtFee(0)}！当前折算 ${fmtFee(b.effective_unit_price)}/$1（约官方 ${Number(b.official_discount_fold || 0).toFixed(1)} 折）。`)
+      : `全组等效 $${totalUsd.toFixed(2)} 按个人占比直接切分 ${fmtFee(floatPool)}。`;
+
+    $('rulesStepFlow').innerHTML = `
+      <div class="step-card">
+        <div class="step-idx"><b>1</b> 月度账单折算</div>
+        <div class="step-title">总账单口径 (${esc(feeCur)})</div>
+        <div class="step-val mono">${step1Val}</div>
+        <div class="step-desc">${step1Desc}</div>
+      </div>
+      <div class="step-card">
+        <div class="step-idx"><b>2</b> 剥离独占认领</div>
+        <div class="step-title">公共净月费</div>
+        <div class="step-val mono">${fmtFee(b.public_net_bill)}</div>
+        <div class="step-desc">${step2Desc}</div>
+      </div>
+      <div class="step-card">
+        <div class="step-idx"><b>3</b> ${step3Title}</div>
+        <div class="step-title">固定坑位 / 按量池</div>
+        <div class="step-val mono">${fmtFee(b.fixed_seat_pool_amount)} / ${fmtFee(floatPool)}</div>
+        <div class="step-desc">${step3Desc}</div>
+      </div>
+      <div class="step-card">
+        <div class="step-idx"><b>4</b> 反重力按量池分摊</div>
+        <div class="step-title">${cap > 0 && isShares ? '封顶保护 + 残差均摊' : '等效占比分摊'}</div>
+        <div class="step-val mono">${step4Val}</div>
+        <div class="step-desc">${step4Desc}</div>
+      </div>
+    `;
+
+    // 2. 冷清月 vs 活跃月对比
+    if (isShares && cap > 0) {
+      const quietActive = !!b.floating_cap_triggered;
+      const fullActive = !b.floating_cap_triggered;
+      $('rulesModeCompare').innerHTML = `
+        <div class="mode-box ${quietActive ? 'is-active' : ''}">
+          <div class="mode-box-head">
+            <span>🛡️ 情形 A · 冷清月封顶防暴击（全车等效 &lt; $${fullLoadUsd.toFixed(2)}）</span>
+            ${quietActive ? '<span class="tag ok">本月当前命中</span>' : '<span class="tag">未吃满时触发</span>'}
+          </div>
+          <ul>
+            <li><b>个人按量费</b> = <code>个人等效 USD × ${fmtFee(cap)}</code>（每用 $1 封顶 ${fmtFee(cap)}，约官方 1.4 折，绝不当第一个开工的冤大头）。</li>
+            <li><b>池子闲置残差</b> = <code>按量池 ${fmtFee(floatPool)} − 全车按量消耗</code>，目前剩 <b>${fmtFee(b.floating_residual_pool)}</b>。</li>
+            <li><b>闲置均摊</b> = 仅由 <b>${actCnt}</b> 位全功能反重力成员平摊（当前 <b>${fmtFee(perResidual)}/人</b>）；<b>仅坑位成员</b>严格锁定固定价 <b>${fmtFee(b.fixed_seat_per_member)}</b>（残差 ¥0）。</li>
+          </ul>
+        </div>
+        <div class="mode-box ${fullActive ? 'is-active' : ''}">
+          <div class="mode-box-head">
+            <span>🚀 情形 B · 活跃满载纯按量（全车等效 ≥ $${fullLoadUsd.toFixed(2)}）</span>
+            ${fullActive ? '<span class="tag ok">本月当前命中</span>' : `<span class="tag">再用 $${Number(b.floating_usd_to_full_load || 0).toFixed(1)} 激活</span>`}
+          </div>
+          <ul>
+            <li><b>闲置残差自动清零</b> = <code>¥0.00</code>，所有人不用再分摊闲置池。</li>
+            <li><b>实际折算单价</b> = <code>${fmtFee(floatPool)} ÷ 全车等效 USD</code> ≤ <b>${fmtFee(cap)}/$1</b>（全车用得越多、单价越便宜，可低至官方 0.5 折）。</li>
+            <li><b>个人按量费</b> = <code>${fmtFee(floatPool)} × (个人等效 USD ÷ 全车总等效 USD)</code>；当月未用反重力的成员按量费直接为 <b>¥0.00</b>。</li>
+          </ul>
+        </div>
+      `;
+    } else {
+      $('rulesModeCompare').innerHTML = `
+        <div class="mode-box is-active" style="grid-column:1/-1">
+          <div class="mode-box-head"><span>📊 当前模式：${isShares ? '固定坑位 + 0门槛纯按量' : '固定比例 + 浮动算力池'}</span><span class="tag ok">当前生效</span></div>
+          <ul>
+            <li><b>固定项</b>：未免除成员每人固定坑位 ${fmtFee(seatCnt > 0 ? b.fixed_seat_pool_amount / seatCnt : 0)}，叠加各自认领的 Colab / Cloud 费用。</li>
+            <li><b>按量项</b>：反重力池 ${fmtFee(floatPool)} 按全组各成员「等效 API 美元」占比直接分摊（若全车本月零消耗，则由 ${actCnt} 位反重力成员均摊）。</li>
+          </ul>
+        </div>
+      `;
+    }
+
+    $('rulesFormulaSummary').innerHTML =
+      `<b>个人应付总额公式：</b> <code>个人应付 = 固定坑位费${seatOnlyCnt > 0 ? '（仅坑位成员锁定此项）' : ''} + Colab/Cloud 认领(若有) + 个人按量消耗 + 闲置残差均摊(仅冷清月且非仅坑位)</code>` +
+      (b.effective_unit_price > 0 ? ` ｜ 当前全车折合单价：<b>${fmtFee(b.effective_unit_price)} / $1 等效 API</b>（约官方 ${Number(b.official_discount_fold || 0).toFixed(1)} 折）` : '');
+
+    // 3. 模型单价表
+    const mp = d.model_pricing || {};
+    const rulesList = (mp.rules || []).slice();
+    if (mp.default_gemini_fallback) rulesList.push(Object.assign({}, mp.default_gemini_fallback, {_isFallback: true}));
+    const pb = $('rulesPricingBody');
+    if (pb) {
+      pb.innerHTML = rulesList.length
+        ? rulesList.map(r => {
+            const badge = r.billable
+              ? (r._isFallback ? '<span class="tag warn">兜底计费</span>' : '<span class="tag ok">计费</span>')
+              : '<span class="tag free">免计费彩蛋</span>';
+            return `<tr>
+              <td><b>${esc(r.label || r.key)}</b></td>
+              <td>${badge}</td>
+              <td class="num mono">$${Number(r.input_per_1m || 0).toFixed(3).replace(/0$/,'')}</td>
+              <td class="num mono">$${Number(r.cached_per_1m || 0).toFixed(3).replace(/0$/,'')}</td>
+              <td class="num mono">$${Number(r.output_per_1m || 0).toFixed(3).replace(/0$/,'')}</td>
+            </tr>`;
+          }).join('')
+        : '<tr><td colspan="5" class="empty">暂未获取到模型单价表</td></tr>';
+    }
+
+    // 4. 水位规则与 Q&A
+    const warn5 = Number(q.member_5h_warn_pct ?? 50);
+    const lim5 = Number(q.member_5h_limit_pct ?? 75);
+    const clrMin = Number(q.clearance_before_reset_min ?? 60);
+    const clrRem = Number(q.clearance_min_remaining_pct ?? 35);
+    const opS = String(q.off_peak_start_hour ?? 1).padStart(2, '0');
+    const opE = String(q.off_peak_end_hour ?? 8).padStart(2, '0');
+    $('rulesQuotaQaGrid').innerHTML = `
+      <div class="qa-card">
+        <h4>🚦 5 小时滚动额度防撞墙约定</h4>
+        <p>白天常规时段单人近 5h 建议不超过 <b>${warn5.toFixed(0)}%</b>，紧急任务群内报备最高不超过 <b>${lim5.toFixed(0)}%</b>。<br/>两大自动错峰放宽窗口：<b>① 距 5h 刷新 ≤ ${clrMin} 分钟且余量 ≥ ${clrRem.toFixed(0)}%</b>（临期清仓防过期）；<b>② 凌晨 ${opS}:00–${opE}:00</b> 闲时时段自动放宽常规线。</p>
+      </div>
+      <div class="qa-card">
+        <h4>💻 一个人两台电脑会收两份坑位费吗？</h4>
+        <p>不会。只要两台电脑登录相同的家庭组邮箱（或由车长合并到同一个成员 ID），系统会自动合并用量与账单、只收 <b>1 份固定坑位费</b>，同时保留各自独立的设备明细。</p>
+      </div>
+      <div class="qa-card">
+        <h4>🪙 仅坑位（seat_only）成员怎么算钱？</h4>
+        <p>适合只用网页 Gemini / NotebookLM / 2TB 云盘、不用反重力 IDE 的车友。照常计入固定坑位费（当前 <b>${fmtFee(b.fixed_seat_per_member)}/人</b>），免除未装插件提醒，且<b>不参与冷清月闲置残差均摊</b>。</p>
+      </div>
+      <div class="qa-card">
+        <h4>💱 汇率涨跌与月底实付怎么对齐？</h4>
+        <p>月底结算以车长账单实际扣款汇率填入看板为准，汇率差额自动进入反重力按量池多退少补；点击「复制群账单明细」即可生成包含每人明细与算式的微信群结算清单。</p>
+      </div>
+    `;
+
+    // 初始化试算器默认值（首次加载或切月份时同步）
+    if (!STATE.simTouched) {
+      $('simTotalUsd').value = Math.max(0, Number(totalUsd.toFixed(1)));
+      const firstActive = (d.members || []).find(m => !m.seat_only && Number(m.api_usd || 0) > 0);
+      $('simMyUsd').value = firstActive ? Number(firstActive.api_usd.toFixed(1)) : 20;
+    }
+    updateBillingSimulator();
+  }
+
+  function updateBillingSimulator(){
+    const d = STATE.data;
+    const box = $('simResultBox');
+    if (!d || !box) return;
+    const b = d.billing || {};
+    const feeCur = (b.fee_currency || b.currency || 'CNY').toUpperCase();
+    const feeIsCny = feeCur === 'CNY';
+    const fmtFee = v => feeIsCny ? `¥${Number(v || 0).toFixed(2)}` : `${Number(v || 0).toFixed(2)} ${feeCur}`;
+
+    const myUsd = Math.max(0, Number($('simMyUsd').value || 0));
+    let totalUsd = Math.max(0, Number($('simTotalUsd').value || 0));
+    const role = $('simRole').value || 'active';
+    if (role !== 'seat_only' && myUsd > totalUsd) {
+      totalUsd = myUsd;
+    }
+
+    const isShares = b.billing_mode === 'shares_residual';
+    const cap = Number(b.floating_unit_price_cap || 0);
+    const floatPool = Number(b.floating_pool_amount || 0);
+    const actCnt = Math.max(1, Number(b.active_pool_member_count || 1));
+    const seatCnt = Math.max(1, Number(b.seat_member_count || 1));
+    const seatFee = isShares ? Number(b.fixed_seat_per_member || 0) : (Number(b.fixed_seat_pool_amount || 0) / seatCnt);
+    const colabFee = role === 'colab' ? Number(b.colab_buyout_amount || 0) : 0;
+
+    let usageFee = 0, residualFee = 0, effPrice = 0, stateTag = '';
+    if (floatPool <= 0) {
+      stateTag = '<span class="tag">按量池为 0</span>';
+    } else if (isShares && cap > 0) {
+      if (totalUsd * cap < floatPool) {
+        stateTag = '<span class="tag warn">冷清月 · 触发封顶保护</span>';
+        usageFee = role === 'seat_only' ? 0 : (myUsd * cap);
+        const residualPool = Math.max(0, floatPool - totalUsd * cap);
+        residualFee = role === 'seat_only' ? 0 : (residualPool / actCnt);
+        effPrice = cap;
+      } else {
+        stateTag = '<span class="tag ok">活跃满载 · 闲置均摊归零</span>';
+        usageFee = role === 'seat_only' || totalUsd <= 0 ? 0 : (floatPool * (myUsd / totalUsd));
+        residualFee = 0;
+        effPrice = floatPool / totalUsd;
+      }
+    } else {
+      if (totalUsd <= 0) {
+        stateTag = '<span class="tag">零用量均摊</span>';
+        residualFee = role === 'seat_only' ? 0 : (floatPool / actCnt);
+      } else {
+        stateTag = '<span class="tag ok">纯按量占比</span>';
+        usageFee = role === 'seat_only' ? 0 : (floatPool * (myUsd / totalUsd));
+        effPrice = floatPool / totalUsd;
+      }
+    }
+
+    const simTotal = seatFee + colabFee + usageFee + residualFee;
+    const usdRef = Number(b.usd_ref_in_fee_cur || (feeIsCny ? 7.25 : 1));
+    const fold = (effPrice > 0 && usdRef > 0) ? ((effPrice / usdRef) * 10) : 0;
+    const actPct = (isShares && cap > 0 && floatPool > 0) ? Math.min(100, (totalUsd * cap / floatPool) * 100) : (totalUsd > 0 ? 100 : 0);
+
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <span style="font-weight:750;font-size:13.5px">预估账单拆解（全车按 $${totalUsd.toFixed(1)} 算）</span>
+        ${stateTag}
+      </div>
+      <div class="sim-out-row"><span>基础坑位费</span><b class="mono">${fmtFee(seatFee)}</b></div>
+      ${colabFee > 0 ? `<div class="sim-out-row"><span>Colab 固定认领</span><b class="mono">${fmtFee(colabFee)}</b></div>` : ''}
+      <div class="sim-out-row"><span>个人按量消耗（${role === 'seat_only' ? '仅坑位免算' : `$${myUsd.toFixed(1)}`}）</span><b class="mono">${fmtFee(usageFee)}</b></div>
+      <div class="sim-out-row"><span>冷清月闲置均摊（${actCnt} 人平摊）</span><b class="mono">${fmtFee(residualFee)}</b></div>
+      <div class="sim-out-row" style="padding-top:10px">
+        <div>
+          <div style="font-weight:750">预估本月应付总额</div>
+          <div style="font-size:11.5px;color:var(--dim)">池子激活 ${actPct.toFixed(1)}%${effPrice > 0 ? ` · 折合 ${fmtFee(effPrice)}/$1${fold > 0 ? ` (约官方 ${fold.toFixed(1)} 折)` : ''}` : ''}</div>
+        </div>
+        <div class="sim-total mono">${fmtFee(simTotal)}</div>
+      </div>
+    `;
   }
 
   function renderRingWindow(suffix, w, label){
@@ -975,6 +1477,17 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     } else {
       tip.style.display = 'none';
     }
+
+    const hintEl = $('hint' + suffix);
+    if (hintEl) {
+      const sh = w.smart_hint;
+      if (sh && sh.mode && sh.mode !== 'normal' && sh.message) {
+        hintEl.style.display = 'block';
+        hintEl.innerHTML = `<b>${esc(sh.title || '错峰提示')}：</b>${esc(sh.message)}`;
+      } else {
+        hintEl.style.display = 'none';
+      }
+    }
   }
 
   async function adoptInferredCapacity(suffix, label, proVal){
@@ -1023,16 +1536,21 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       if (lr.windows && lr.windows['5h'] != null) wp.push('5h');
       if (lr.windows && lr.windows['weekly'] != null) wp.push('周');
       $('actReset').textContent = `${lr.label} (重置${wp.join('+')}) · ${fmtRel(lr.ts)}`;
-      const ageSec = Math.floor(Date.now() / 1000) - Number(lr.ts || 0);
+    } else {
+      $('actReset').textContent = '尚未重置';
+    }
+    const wr = act.last_weekly_reset || (lr && lr.windows && lr.windows['weekly'] != null ? lr : null);
+    if (wr && wr.windows && wr.windows['weekly'] != null) {
+      const ageSec = Math.floor(Date.now() / 1000) - Number(wr.ts || 0);
       if (ageSec >= 0 && ageSec <= 43200) {
+        const wrWin = (wr.windows && wr.windows['5h'] != null) ? '5h+周' : '周额度';
         $('resetCelebrate').classList.add('show');
-        $('resetCelebrateSub').textContent = `${lr.label} · ${wp.join('+') || '额度'} 已重置（${fmtTs(lr.ts)} · ${fmtRel(lr.ts)}）`;
-        $('resetCelebrateWin').textContent = `${wp.join('+')} · 100%`;
+        $('resetCelebrateSub').textContent = `${wr.label} · ${wrWin}已重置（${fmtTs(wr.ts)} · ${fmtRel(wr.ts)}）`;
+        $('resetCelebrateWin').textContent = `${wrWin} · 100%`;
       } else {
         $('resetCelebrate').classList.remove('show');
       }
     } else {
-      $('actReset').textContent = '尚未重置';
       $('resetCelebrate').classList.remove('show');
     }
 
@@ -1058,6 +1576,8 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
 
   function renderBillingTable(d){
     const cur = d.billing.currency;
+    const feeCur = (d.billing.fee_currency || cur || 'CNY').toUpperCase();
+    const feePrefix = feeCur === 'CNY' ? '¥' : '';
     const tb = $('billBody');
     if (!d.members || !d.members.length) {
       tb.innerHTML = '<tr><td colspan="9" class="empty">暂无成员配置或上报数据</td></tr>';
@@ -1069,22 +1589,31 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       const badges = [];
       if (m.colab_fee > 0) badges.push('<span class="tag ok">Colab主号</span>');
       if (m.exempt_fixed_seat) badges.push('<span class="tag">免坑位</span>');
+      if (m.seat_only) badges.push('<span class="tag ok">仅坑位</span>');
       if (m.device_count > 1) badges.push(`<span class="tag ok">${m.device_count}台设备</span>`);
-      if (m.calls === 0) badges.push('<span class="tag">待接入</span>');
+      if (m.calls === 0 && !m.seat_only) badges.push('<span class="tag">待接入</span>');
       if (m.unlisted) badges.push('<span class="tag warn">未登记</span>');
       const p5 = Number(m.five_hour_share_pct || 0);
       const st5 = m.five_hour_status || 'ok';
-      const p5Cls = st5 === 'limit' ? 'bad' : (st5 === 'warn' ? 'warn' : (p5 > 0 ? 'ok' : ''));
-      const p5Label = st5 === 'limit' ? '超75%红线' : (st5 === 'warn' ? '超50%需报备' : `${p5.toFixed(1)}%`);
+      const p5Cls = st5 === 'limit' ? 'bad' : (st5 === 'warn' ? 'warn' : (st5 === 'relaxed' ? 'ok' : (p5 > 0 ? 'ok' : '')));
+      const p5Label = st5 === 'limit' ? '超75%红线' : (st5 === 'warn' ? '超50%需报备' : (st5 === 'relaxed' ? '错峰放宽' : `${p5.toFixed(1)}%`));
+      const uFlt = Number(m.usage_floating_fee || 0);
+      const rFlt = Number(m.residual_floating_fee || 0);
+      let fltCellHtml = `${feePrefix}${m.floating_fee.toFixed(2)} <span style="color:var(--dim);font-size:11px">(${m.float_share_pct.toFixed(1)}%)</span>`;
+      if (rFlt > 0.005) {
+        fltCellHtml = `${feePrefix}${m.floating_fee.toFixed(2)}<div style="color:var(--dim);font-size:10.5px;margin-top:2px">用量 ${feePrefix}${uFlt.toFixed(2)} + 闲置 ${feePrefix}${rFlt.toFixed(2)}</div>`;
+      } else if (m.seat_only && Number(m.floating_fee || 0) <= 0.005) {
+        fltCellHtml = `<span style="color:var(--dim)">${feePrefix}0.00 (仅坑位)</span>`;
+      }
       const mergeBtn = (d.members.length > 1)
         ? `<button class="btn sm ${m.unlisted ? 'primary' : ''}" style="margin-left:3px;padding:2px 7px;font-size:11px" data-mmerge-uid="${esc(m.user_id)}" data-mmerge-name="${esc(m.display_name)}" title="将该成员及其设备合并到另一个成员">${m.unlisted ? '合并归属' : '合并'}</button>`
         : '';
       rows.push(`
         <tr class="member-row ${isOpen?'open':''}" data-uid="${esc(m.user_id)}">
           <td><span class="chev">▶</span><b>${esc(m.display_name)}</b> <span class="mono" style="font-size:11px;color:var(--dim2)">${esc(m.user_id)}</span> ${badges.join(' ')} <button class="btn sm" style="margin-left:4px;padding:2px 7px;font-size:11px" data-mrename-uid="${esc(m.user_id)}" data-mrename-cur="${esc(m.display_name)}" title="修改成员显示名">改名</button>${mergeBtn}</td>
-          <td class="num mono">${m.colab_fee.toFixed(2)}</td>
-          <td class="num mono">${m.fixed_seat_fee.toFixed(2)}</td>
-          <td class="num mono">${m.floating_fee.toFixed(2)} <span style="color:var(--dim);font-size:11px">(${m.float_share_pct.toFixed(1)}%)</span></td>
+          <td class="num mono">${feePrefix}${m.colab_fee.toFixed(2)}</td>
+          <td class="num mono">${feePrefix}${m.fixed_seat_fee.toFixed(2)}</td>
+          <td class="num mono">${fltCellHtml}</td>
           <td class="num mono"><span class="tag ${p5Cls}" title="近5h个人消耗 $${Number(m.five_hour_api_usd||0).toFixed(2)}">${p5.toFixed(1)}%${st5!=='ok'?' · '+p5Label:''}</span></td>
           <td class="num mono">$${m.api_usd.toFixed(2)}</td>
           <td class="num mono">${fmtTok(m.total_tokens)}</td>
@@ -1394,6 +1923,70 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
   });
   $('inpGroupToken').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnAuthSubmit').click(); });
   $('btnLogout').addEventListener('click', () => { setToken(''); $('inpGroupToken').value = ''; openModal('authModal'); });
+  function jumpToRules(tabName){
+    const sec = $('billingRulesSection');
+    if (!sec) return;
+    sec.classList.remove('rules-collapsed');
+    if ($('btnToggleRulesBody')) $('btnToggleRulesBody').textContent = '收起';
+    if (tabName) {
+      document.querySelectorAll('#rulesTabBar button').forEach(b => b.classList.toggle('active', b.dataset.ruleTab === tabName));
+      document.querySelectorAll('#billingRulesSection .rule-pane').forEach(p => {
+        const map = {formula: 'rulePaneFormula', sim: 'rulePaneSim', pricing: 'rulePanePricing', quota: 'rulePaneQuota'};
+        p.classList.toggle('active', p.id === map[tabName]);
+      });
+    }
+    sec.scrollIntoView({behavior: 'smooth', block: 'start'});
+  }
+  if ($('btnRules')) $('btnRules').addEventListener('click', () => jumpToRules('formula'));
+  if ($('btnJumpRules')) $('btnJumpRules').addEventListener('click', () => jumpToRules('formula'));
+  if ($('btnToggleRulesBody')) {
+    $('btnToggleRulesBody').addEventListener('click', () => {
+      const sec = $('billingRulesSection');
+      const collapsed = sec.classList.toggle('rules-collapsed');
+      $('btnToggleRulesBody').textContent = collapsed ? '展开' : '收起';
+    });
+  }
+  document.querySelectorAll('#rulesTabBar button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tab = btn.dataset.ruleTab;
+      document.querySelectorAll('#rulesTabBar button').forEach(b => b.classList.toggle('active', b === btn));
+      const map = {formula: 'rulePaneFormula', sim: 'rulePaneSim', pricing: 'rulePanePricing', quota: 'rulePaneQuota'};
+      document.querySelectorAll('#billingRulesSection .rule-pane').forEach(p => p.classList.toggle('active', p.id === map[tab]));
+    });
+  });
+  ['simMyUsd', 'simTotalUsd', 'simRole'].forEach(id => {
+    const el = $(id);
+    if (el) el.addEventListener(id === 'simRole' ? 'change' : 'input', () => { STATE.simTouched = true; updateBillingSimulator(); });
+  });
+  if ($('btnSimCurrent')) {
+    $('btnSimCurrent').addEventListener('click', () => {
+      const d = STATE.data || {};
+      const b = d.billing || {};
+      STATE.simTouched = true;
+      $('simTotalUsd').value = Number(b.total_api_usd || 0).toFixed(1);
+      const firstActive = (d.members || []).find(m => !m.seat_only && Number(m.api_usd || 0) > 0);
+      $('simMyUsd').value = firstActive ? Number(firstActive.api_usd).toFixed(1) : 20;
+      updateBillingSimulator();
+    });
+  }
+  if ($('btnSimQuiet')) {
+    $('btnSimQuiet').addEventListener('click', () => {
+      STATE.simTouched = true;
+      $('simMyUsd').value = 15;
+      $('simTotalUsd').value = 40;
+      updateBillingSimulator();
+    });
+  }
+  if ($('btnSimFull')) {
+    $('btnSimFull').addEventListener('click', () => {
+      const b = (STATE.data && STATE.data.billing) || {};
+      const fl = Number(b.floating_full_load_usd || 260);
+      STATE.simTouched = true;
+      $('simTotalUsd').value = Math.max(100, Math.round(fl * 2));
+      $('simMyUsd').value = Math.max(30, Math.round(fl * 0.6));
+      updateBillingSimulator();
+    });
+  }
   $('btnRefresh').addEventListener('click', () => loadDashboard());
   $('monthSelect').addEventListener('change', e => { STATE.month = e.target.value; loadDashboard(); });
   $('btnCopyBill').addEventListener('click', () => {
@@ -1571,17 +2164,28 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       setAdminPwdCache(pwd);
       const c = res.config;
       STATE.loadedCfg = c;
-      $('cfgCurrency').value = c.currency || 'USD';
-      $('cfgBill').value = c.monthly_bill_amount ?? 199.99;
-      $('cfgFx').value = c.exchange_rate_cny ?? 7.25;
-      $('cfgBillingMode').value = c.billing_mode || 'ratio';
-      $('cfgSeatPerMem').value = c.fixed_seat_per_member ?? 100;
+      $('cfgCurrency').value = c.currency || 'HKD';
+      $('cfgBill').value = c.monthly_bill_amount ?? 799;
+      $('cfgFx').value = c.exchange_rate_cny ?? 0.92;
+      $('cfgFeeCurrency').value = (c.fee_currency || (String(c.currency || '').toUpperCase() === 'CNY' ? 'CNY' : '')).toUpperCase();
+      $('cfgBillingMode').value = c.billing_mode || 'shares_residual';
+      $('cfgSeatPerMem').value = c.fixed_seat_per_member ?? 75;
+      $('cfgUnitCap').value = c.floating_unit_price_cap ?? 1.0;
       const cb = c.colab_buyout || {};
       $('cfgColabOwner').value = cb.owner_user_id || 'owner';
-      $('cfgColabMode').value = cb.mode || 'percent';
-      $('cfgColabVal').value = cb.mode === 'fixed' ? (cb.fixed_amount ?? 0) : (cb.percent ?? 22.5);
+      $('cfgColabMode').value = cb.mode || 'fixed';
+      $('cfgColabVal').value = cb.mode === 'fixed' ? (cb.fixed_amount ?? 25) : (cb.percent ?? 22.5);
       $('cfgFixedRatio').value = c.fixed_seat_pool_ratio ?? 0.30;
       $('cfgFloatRatio').value = c.floating_pool_ratio ?? 0.70;
+      STATE.planProfile = c.plan_profile || (Number((c.quota_pool || {}).tier_multiplier) >= 15 ? 'ultra_20x' : 'ultra_5x');
+      updatePlanSwitchButtons(STATE.planProfile);
+      const bts = Number(c.billing_start_ts || 0);
+      $('cfgStartLabel').textContent = bts > 0 ? (`当前起算起点：${fmtTs(bts)}`) : '当前起算起点：未限制';
+      const nowD = new Date();
+      const pad2 = n => String(n).padStart(2, '0');
+      $('cfgResetStart').value = `${nowD.getFullYear()}-${pad2(nowD.getMonth()+1)}-${pad2(nowD.getDate())}T01:00`;
+      $('cfgResetConfirm').value = '';
+      $('btnBillingReset').disabled = true;
       const qp = c.quota_pool || {};
       $('cfgTierName').value = qp.tier_name || 'Ultra 20x';
       $('cfgTierMult').value = qp.tier_multiplier ?? 1.0;
@@ -1589,6 +2193,14 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       $('cfgBaseWeek').value = qp.pro_baseline_weekly_usd ?? 200.0;
       $('cfgWarn5h').value = qp.member_5h_warn_pct ?? 50.0;
       $('cfgLimit5h').value = qp.member_5h_limit_pct ?? 75.0;
+      $('cfgAllowedEmails').value = Array.isArray(qp.allowed_account_emails) ? qp.allowed_account_emails.join(', ') : (qp.allowed_account_emails || '');
+      $('cfgQuotaSyncEmails').value = Array.isArray(qp.quota_sync_allowed_emails) ? qp.quota_sync_allowed_emails.join(', ') : (qp.quota_sync_allowed_emails || '');
+      const stt = c.shared_title_translate || {};
+      $('cfgSharedTtEnabled').checked = !!stt.enabled;
+      $('cfgSharedTtKey').value = '';
+      $('cfgSharedTtKey').placeholder = stt.has_api_key ? (`已配置 (${stt.api_key_masked || '***'})，留空不修改`) : '填入 pk-... 或 sk-...';
+      $('cfgSharedTtModel').value = stt.model || 'deepseek-ai/DeepSeek-V3.2';
+      $('cfgSharedTtBase').value = stt.api_base || 'https://api.siliconflow.cn/v1';
       STATE.memJsonMode = false;
       STATE.priceJsonMode = false;
       $('memVisualWrap').style.display = 'block';
@@ -1611,7 +2223,7 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     const box = $('memEditorList');
     const items = Array.isArray(list) ? list : [];
     box.innerHTML = '';
-    if (!items.length) addMemberRow({user_id: '', display_name: '', aliases: [], exempt_fixed_seat: false});
+    if (!items.length) addMemberRow({user_id: '', display_name: '', aliases: [], exempt_fixed_seat: false, seat_only: false});
     else items.forEach(m => addMemberRow(m));
   }
   function addMemberRow(m = {}){
@@ -1619,9 +2231,10 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
     row.className = 'cfg-row mem';
     row.dataset.origUid = (m.user_id || '').trim();
     row.innerHTML = `
-      <input type="text" class="mono mem-uid" placeholder="如 owner / member_a" value="${esc(m.user_id || '')}" />
+      <input type="text" class="mono mem-uid" placeholder="如 name@gmail.com" value="${esc(m.user_id || '')}" />
       <input type="text" class="mem-name" placeholder="显示名称" value="${esc(m.display_name || '')}" />
       <label class="cfg-chk"><input type="checkbox" class="mem-exempt" ${m.exempt_fixed_seat ? 'checked' : ''} />免坑位</label>
+      <label class="cfg-chk" title="仅付固定坑位费、不用反重力、免装插件提醒、不参与闲置残差均摊"><input type="checkbox" class="mem-seat-only" ${m.seat_only ? 'checked' : ''} />仅坑位</label>
       <button class="btn sm danger mem-del" type="button" title="删除此成员">删除</button>
     `;
     row.querySelector('.mem-del').addEventListener('click', () => row.remove());
@@ -1637,11 +2250,12 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       const origUid = (row.dataset.origUid || '').trim();
       const dname = row.querySelector('.mem-name').value.trim();
       const exempt = row.querySelector('.mem-exempt').checked;
+      const seatOnly = row.querySelector('.mem-seat-only').checked;
       if (!uid && !dname) return;
       if (!uid) throw new Error('成员列表中存在空 ID 的行，请填写或删除');
       if (seen.has(uid.toLowerCase())) throw new Error(`成员 ID 重复：${uid}`);
       seen.add(uid.toLowerCase());
-      out.push({user_id: uid, display_name: dname || uid, exempt_fixed_seat: exempt});
+      out.push({user_id: uid, display_name: dname || uid, exempt_fixed_seat: exempt, seat_only: seatOnly});
       if (origUid && origUid.toLowerCase() !== uid.toLowerCase()) {
         renames[origUid] = uid;
       }
@@ -1758,27 +2372,74 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       $('admErr').textContent = '';
     } catch (e) { $('admErr').textContent = '价格映射切换失败：' + e.message; }
   });
+  function updatePlanSwitchButtons(profileKey){
+    $('btnPreset5x').className = 'btn sm' + (profileKey === 'ultra_5x' ? ' ok' : '');
+    $('btnPreset20x').className = 'btn sm' + (profileKey === 'ultra_20x' ? ' ok' : '');
+  }
+  function applyPlanPresetToForm(profileKey){
+    const presets = (STATE.loadedCfg && STATE.loadedCfg.plan_presets) || {};
+    const defaults = {
+      ultra_5x: {currency: 'HKD', monthly_bill_amount: 799, billing_mode: 'shares_residual', fee_currency: 'CNY', fixed_seat_per_member: 75, floating_unit_price_cap: 1.0, colab_fixed_amount: 25, tier_name: 'Google AI Ultra 5x', tier_multiplier: 5},
+      ultra_20x: {currency: 'HKD', monthly_bill_amount: 1588, billing_mode: 'shares_residual', fee_currency: 'CNY', fixed_seat_per_member: 100, floating_unit_price_cap: 1.0, colab_fixed_amount: 50, tier_name: 'Google AI Ultra 20x', tier_multiplier: 20},
+    };
+    const p = Object.assign({}, defaults[profileKey] || defaults.ultra_5x, presets[profileKey] || {});
+    const prevCur = ($('cfgCurrency').value || '').trim().toUpperCase();
+    $('cfgCurrency').value = p.currency || 'HKD';
+    $('cfgBill').value = p.monthly_bill_amount;
+    if ((p.currency || 'HKD').toUpperCase() === 'HKD' && prevCur !== 'HKD') {
+      const fx = Number($('cfgFx').value || 0);
+      if (fx <= 0.5 || fx >= 1.5) $('cfgFx').value = 0.92;
+    }
+    $('cfgFeeCurrency').value = (p.fee_currency || 'CNY').toUpperCase();
+    $('cfgBillingMode').value = p.billing_mode || 'shares_residual';
+    $('cfgSeatPerMem').value = p.fixed_seat_per_member;
+    $('cfgUnitCap').value = p.floating_unit_price_cap ?? 1.0;
+    $('cfgColabMode').value = 'fixed';
+    $('cfgColabVal').value = p.colab_fixed_amount;
+    $('cfgTierMult').value = p.tier_multiplier;
+    $('cfgTierName').value = p.tier_name;
+    STATE.planProfile = profileKey;
+    updatePlanSwitchButtons(profileKey);
+    toast(`已切换表单至 ${p.tier_name}（${p.monthly_bill_amount} ${p.currency} · 坑位 ¥${p.fixed_seat_per_member} · 封顶 ¥${p.floating_unit_price_cap ?? 1.0}/$1 · Colab ¥${p.colab_fixed_amount}），点击「保存并热更新」生效`);
+  }
   document.querySelectorAll('[data-tier]').forEach(btn => {
     btn.addEventListener('click', () => {
       const m = Number(btn.dataset.tier);
       $('cfgTierMult').value = m;
       $('cfgTierName').value = m === 1 ? 'AI Pro 1x (基准锚定)' : (m === 5 ? 'Google AI Ultra 5x' : 'Google AI Ultra 20x');
+      STATE.planProfile = '';
+      updatePlanSwitchButtons('');
     });
   });
-  $('btnPreset27').addEventListener('click', () => {
-    $('cfgCurrency').value = 'CNY';
-    $('cfgBill').value = 1350;
-    $('cfgFx').value = 1.0;
-    $('cfgBillingMode').value = 'shares_residual';
-    $('cfgSeatPerMem').value = 100;
-    $('cfgColabMode').value = 'fixed';
-    $('cfgColabVal').value = 50;
-    $('cfgTierMult').value = 20;
-    $('cfgTierName').value = 'Google AI Ultra 20x (27份制)';
-    $('cfgBaseWeek').value = 65;
-    $('cfgWarn5h').value = 50;
-    $('cfgLimit5h').value = 75;
-    toast('已套用 27 份制 (¥1350) 预设，请核对 Colab 主号与 6 人名单后保存');
+  $('btnPreset5x').addEventListener('click', () => applyPlanPresetToForm('ultra_5x'));
+  $('btnPreset20x').addEventListener('click', () => applyPlanPresetToForm('ultra_20x'));
+  $('cfgResetConfirm').addEventListener('input', e => {
+    $('btnBillingReset').disabled = (e.target.value.trim() !== '确认');
+  });
+  $('btnBillingReset').addEventListener('click', async () => {
+    const pwd = $('admPassword').value.trim();
+    if (!pwd) { $('admErr').textContent = '请先输入管理员密码'; return; }
+    const ctxt = $('cfgResetConfirm').value.trim();
+    if (ctxt !== '确认') { $('admErr').textContent = '请输入完整的「确认」二字'; return; }
+    const rawDt = $('cfgResetStart').value;
+    const startTs = rawDt ? Math.floor(new Date(rawDt).getTime() / 1000) : Math.floor(Date.now() / 1000);
+    if (!Number.isFinite(startTs) || startTs <= 0) { $('admErr').textContent = '起算时间格式无效'; return; }
+    $('admErr').textContent = '';
+    $('btnBillingReset').disabled = true;
+    try {
+      const res = await apiFetch('/api/billing/reset', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'X-Admin-Password': pwd},
+        body: JSON.stringify({start_ts: startTs, confirm_text: ctxt, reporter: localStorage.getItem(REPORTER_KEY) || '车长', prune_before: true}),
+      });
+      $('cfgStartLabel').textContent = `当前起算起点：${res.billing_start_str || fmtTs(res.billing_start_ts)}`;
+      $('cfgResetConfirm').value = '';
+      toast(`已全量重置（起点 ${res.billing_start_str}，清理历史 ${res.deleted_events || 0} 条）！`);
+      loadDashboard();
+    } catch (e) {
+      $('admErr').textContent = '全量重置失败：' + e.message;
+      $('btnBillingReset').disabled = false;
+    }
   });
   $('btnSaveCfg').addEventListener('click', async () => {
     const pwd = $('admPassword').value.trim();
@@ -1797,11 +2458,14 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
       const mode = $('cfgColabMode').value;
       const cval = Number($('cfgColabVal').value || 0);
       const updated = Object.assign({}, STATE.loadedCfg, {
-        currency: $('cfgCurrency').value.trim() || 'USD',
+        currency: ($('cfgCurrency').value.trim() || 'HKD').toUpperCase(),
+        fee_currency: ($('cfgFeeCurrency').value || '').trim().toUpperCase(),
+        plan_profile: STATE.planProfile || '',
         monthly_bill_amount: Number($('cfgBill').value || 0),
-        exchange_rate_cny: Number($('cfgFx').value || 7.25),
-        billing_mode: $('cfgBillingMode').value || 'ratio',
-        fixed_seat_per_member: Number($('cfgSeatPerMem').value || 100),
+        exchange_rate_cny: Number($('cfgFx').value || 0.92),
+        billing_mode: $('cfgBillingMode').value || 'shares_residual',
+        fixed_seat_per_member: Number($('cfgSeatPerMem').value || 75),
+        floating_unit_price_cap: Math.max(0, Number($('cfgUnitCap').value || 0)),
         colab_buyout: {
           owner_user_id: $('cfgColabOwner').value.trim() || 'owner',
           mode,
@@ -1817,7 +2481,16 @@ footer{text-align:center;color:var(--dim2);font-size:12px;margin-top:12px}
           pro_baseline_weekly_usd: Number($('cfgBaseWeek').value || 200),
           member_5h_warn_pct: Number($('cfgWarn5h').value || 50),
           member_5h_limit_pct: Number($('cfgLimit5h').value || 75),
+          allowed_account_emails: ($('cfgAllowedEmails').value || '').split(/[,;\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean),
+          quota_sync_allowed_emails: ($('cfgQuotaSyncEmails').value || '').split(/[,;\s]+/).map(s => s.trim().toLowerCase()).filter(Boolean),
         }),
+        shared_title_translate: {
+          enabled: $('cfgSharedTtEnabled').checked,
+          provider: 'siliconflow',
+          api_base: $('cfgSharedTtBase').value.trim() || 'https://api.siliconflow.cn/v1',
+          model: $('cfgSharedTtModel').value.trim() || 'deepseek-ai/DeepSeek-V3.2',
+          api_key: $('cfgSharedTtKey').value.trim(),
+        },
         members,
         model_pricing: pricing,
         _uid_renames: uidRenames,

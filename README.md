@@ -1,6 +1,8 @@
 # Antigravity Quota Pool (`ag-quota-pool`)
 
-一套**零第三方依赖（仅 Python 3.9+ 标准库）、严格隐私脱敏、抗 Antigravity 客户端升级**的 Google AI Ultra 20x / AI Pro 拼车共享额度监控、水位预测与月底自动分账系统。
+一套**零第三方依赖（仅 Python 3.9+ 标准库）、严格隐私脱敏、抗 Antigravity 客户端升级**的 Google AI Ultra 5x / 20x / AI Pro 拼车共享额度监控、水位预测与月底自动分账系统。
+
+> 📘 **项目完整维护与交接手册**（含架构、分账公式、5x/20x 切档、周期重置、白名单排障与发布流程）：请优先阅读 [PROJECT_GUIDE.md](PROJECT_GUIDE.md)。
 
 ---
 
@@ -9,14 +11,19 @@
 - **零第三方依赖**：服务端、采集客户端、MCP App Server 与单元测试全部基于 Python 3.9+ 标准库构建，无需 `pip install`，支持 Windows / macOS / Linux。
 - **严格隐私红线**：采集端仅读取 `Token 数值`、`模型名称/枚举 ID`、`时间戳` 与脱敏设备短哈希（`dev-xxxxxxxxxx`），**绝不读取、记录或上传**任何 Prompt、回复内容、代码片段、对话标题或工作区路径。提供 `--inspect` 离线核验命令。
 - **抗升级双轨解析**：主轨以只读 URI 模式解析 `conversations/<conv_id>.db`（自研极简 Protobuf 解析器 + `steps` 时间戳）；当未来客户端改版导致 `.db` 结构变化时，自动无感降级到 `brain/<conv_id>/.system_generated/logs/transcript.jsonl` 纯数值字段，并在看板顶部触发 `schema_warning` 提醒。
-- **精确计费与防重算口径**：
+- **精确计费与防冷清暴击（v2.0+）**：
   - 实测 Antigravity 本地数据中 `output_tokens` 已包含 `thinking_tokens`，`input_tokens` 为未命中缓存的新增输入，系统严格按此折算绝不双倍计费；
   - 支持多模型分层等效 API 单价（可在网页看板在线增改），支持将 Claude 等附属模型设为 `billable: false`（仅展示 Token 统计，不计入分账）；
-  - 支持 **按比例分摊 (`ratio`)** 与 **固定坑位 + 残差浮动 (`shares_residual`)** 两种月底分账模式，支持 Colab 买断剥离、Cloud 抵扣金认领，一键生成可复制账单摘要。
-- **5h / 周共享池水位与防撞墙预警**：
-  - 滑动窗口实时推算 5 小时与每周共享池消耗、燃烧速率与耗尽预测；
-  - 支持在看板或侧边栏提交官方界面百分比进行「水位校准」与容量反推，也支持可选对接本机 Multigravity (`mgy`) 回环接口实现自动校准与新周期自动重置；
-  - 内置单人 5h 占比提醒 / 红线预警、未知漏报掉额检测与成员设备离线提醒。
+  - 支持 **固定坑位 + 封顶单价 + 闲置残差均摊 (`shares_residual`)** 与 **按比例分摊 (`ratio`)** 两种月底分账模式：冷清月触发 `floating_unit_price_cap` 封顶保护（避免“第一个用的人扛全车池子”），活跃月满载后残差自动归零并越用越便宜；
+  - 支持 `seat_only` 仅坑位角色（锁定固定坑位费、免装插件告警、不参与冷清月残差均摊）、Colab 固定买断剥离与 Cloud 抵扣认领，内置 **Ultra 5x ↔ 20x 预设一键切换** 与 **`billing_start_ts` 周期全量重置**；
+  - **Web 看板全员可见计费说明**：任意成员用群口令登录后即可在页面直接查看四步实时算账公式、交互式个人费用试算器、模型单价表及 5h 防撞墙规则，一键生成微信群结算文本。
+- **家庭组邮箱唯一 ID 归账与水位同步锁**：
+  - 支持服务端下发 `allowed_account_emails` 白名单，以当前登录邮箱作为唯一归账 ID（切换个人号自动静默跳过且不污染账单；白名单扩充支持一次性回退补传）；
+  - 支持 `quota_sync_allowed_emails` 双校验（本地网关与 LS 登录邮箱同时匹配才允许同步官方水位），防止切号误写共享水位。
+- **5h / 周共享池水位与错峰预警**：
+  - 触发周期式估算 5 小时与每周共享池消耗、燃烧速率与耗尽预测；
+  - 支持在看板或侧边栏提交官方界面百分比进行「水位校准」与容量反推，也支持可选对接本机兼容网关 (`mgy`) 实现自动校准与新周期自动重置；
+  - 内置单人 5h 50% 常规线 / 75% 红线预警、临近刷新清仓窗口与夜间错峰 (`01:00–08:00`) 柔性放宽提示。
 - **原生 Antigravity 插件体验**：
   - 通过官方 `~/.gemini/config/plugins/` 机制安装，不修改 IDE 本体目录，升级软件不会丢失插件；
   - 提供左侧主导航栏 & 对话右侧边栏 `+` 菜单双入口内嵌小面板（自适应主题）；
@@ -68,7 +75,7 @@ ag-quota-pool/
 ├── start_client.vbs           # Windows 无黑框后台启动脚本
 ├── start_client.sh            # macOS / Linux 后台启动脚本
 ├── update_client.bat / .sh    # 校验 SHA256 一键更新独立客户端
-├── test_pool.py               # 纯标准库自动化单元测试（23 个核心测试）
+├── test_pool.py               # 纯标准库自动化单元测试（39 个核心测试）
 ├── deploy/
 │   ├── ag-quota-pool.service  # systemd 服务单元示例
 │   └── nginx.conf.example     # Nginx HTTPS 反向代理示例
@@ -111,11 +118,10 @@ ag-quota-pool/
 4. 配置 Nginx HTTPS 反向代理（参考 [deploy/nginx.conf.example](deploy/nginx.conf.example)）：
    - 强烈建议通过 HTTPS 暴露服务，保护请求头中的 `X-Group-Token` 与 `X-Admin-Password`。
 
-### 从 AI Pro (`1x`) 试跑锚定 → 切换 Ultra (`20x`)
+### 档位切换（AI Pro `1x` ↔ Ultra `5x` / `20x`）
 
-- 默认模板 `quota_pool.tier_multiplier = 1.0`；
-- 先在 1x 账号运行 1~2 天，看到官方界面剩余百分比变化时，在看板或小面板点击 **「校准水位」** 提交两次百分比，系统会自动反推 Pro 基准容量；
-- 切换为 Ultra 20x 后，打开 Web 大看板右上角 **「管理配置」**，将倍率调整为 `20x` 并保存即可实时生效。
+- 默认模板配置了 `ultra_5x`（`799 HKD` / 坑位 `¥75` / Colab `¥25`）与 `ultra_20x`（`1588 HKD` / 坑位 `¥100` / Colab `¥50`）两套预设；
+- 打开 Web 大看板右上角 **「管理配置」**，点击 `Ultra 5x` 或 `Ultra 20x` 一键切换并保存热更新即可实时生效（或通过 `POST /api/plan/switch` 接口）。
 
 ---
 
@@ -172,18 +178,18 @@ ag-quota-pool/
 4. **打包发布与客户端热升级 (`publish_release.py`)**
    - 仅本地生成 `plugin_release/bundle.zip` 与 `manifest.json`：
      ```bash
-     python publish_release.py --build-only --changelog "Release v1.4.4"
+     python publish_release.py --build-only --changelog "Release v2.0.1"
      ```
    - 通过 SSH 同步代码与插件更新包到远端服务器（不会覆盖远端 `server_config.json` 与 `billing.db`）：
      ```bash
-     python publish_release.py --host user@your-server --changelog "Release v1.4.4"
+     python publish_release.py --host user@your-server --changelog "Release v2.0.1"
      ```
 
 ---
 
 ## 四、运行单元测试
 
-项目内置 23 个纯标准库单元测试，覆盖计费口径、三段式分账、5h/周滑动窗口、校准反推、防重算、隐私脱敏、双轨降级、多设备合并、会员删改迁移与 OTA 校验等核心路径：
+项目内置 39 个纯标准库单元测试，覆盖计费口径、HKD+CNY 混合分账、封顶单价与残差均摊、`seat_only` 隔离、5x/20x 切换、周期起点全量重置、邮箱唯一 ID 与水位同步双校验、5h 清仓与夜间错峰提示、双轨降级、网页公开规则与 OTA 校验等核心路径：
 
 ```bash
 python -m unittest test_pool.py -v

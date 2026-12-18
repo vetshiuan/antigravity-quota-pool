@@ -145,10 +145,10 @@ input:focus,select:focus{border-color:var(--p1)}
 
     <div class="reset-celebrate" id="resetCelebrate">
       <div>
-        <div class="rc-title">🎉 喜大普奔！额度已于今日重置</div>
+        <div class="rc-title">🎉 喜大普奔！周额度已于今日重置</div>
         <div class="rc-sub" id="resetCelebrateSub">--</div>
       </div>
-      <span class="pill" style="color:var(--ok);border-color:rgba(79,209,165,.45)" id="resetCelebrateWin">100% 满血</span>
+      <span class="pill" style="color:var(--ok);border-color:rgba(79,209,165,.45)" id="resetCelebrateWin">周额度 100% 满血</span>
     </div>
 
     <!-- 校准抽屉 -->
@@ -242,6 +242,7 @@ input:focus,select:focus{border-color:var(--p1)}
         <span style="right:0;transform:none">100%</span>
       </div>
     </div>
+    <div id="smartHint5h" style="display:none;margin-top:6px;padding:6px 8px;border-radius:8px;font-size:11px;line-height:1.45;background:rgba(126,182,170,.12);border:1px solid rgba(126,182,170,.35);color:var(--txt)"></div>
 
     <!-- 清晰区分谁同步 vs 谁校准/重置 -->
     <div class="actors">
@@ -267,6 +268,15 @@ input:focus,select:focus{border-color:var(--p1)}
       <div class="mini"><div class="k">我的 5h 占比 (≤50%)</div><div class="v mono" id="me5hPct">--</div></div>
       <div class="mini"><div class="k">我的等效 API</div><div class="v mono" id="meUsd">--</div></div>
       <div class="mini"><div class="k">全组总 Token</div><div class="v mono" id="allTok">--</div></div>
+    </div>
+    <div id="poolPromoStrip" style="display:none;margin-top:7px;padding:6px 8px;border-radius:8px;font-size:11px;background:var(--card2);border:1px solid var(--line)">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+        <span id="poolPromoLeft" style="font-weight:650">--</span>
+        <span id="poolPromoRight" class="mono" style="color:var(--ok)">--</span>
+      </div>
+      <div style="height:4px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:5px">
+        <div id="poolPromoBar" style="height:100%;width:0%;background:var(--ok);transition:width .35s ease"></div>
+      </div>
     </div>
     <div class="drawer" id="memRenameBox">
       <div style="font-size:11.5px;font-weight:650" id="memRenameLabel">修改成员显示名：</div>
@@ -295,6 +305,7 @@ input:focus,select:focus{border-color:var(--p1)}
       </div>
     </div>
     <div class="sub" id="localMeta">采集器版本 -- · 待补传 0 条</div>
+    <div class="sub" id="accountFilterMeta" style="display:none;margin-top:4px"></div>
     <div id="myDevsWrap" style="display:none;margin-top:7px;padding-top:7px;border-top:1px dashed var(--line)">
       <div style="font-size:11px;color:var(--dim);margin-bottom:4px">我名下的设备（账单已合并，设备分开统计）：</div>
       <div id="myDevsList" style="display:grid;gap:4px"></div>
@@ -383,18 +394,23 @@ input:focus,select:focus{border-color:var(--p1)}
     }
   }
 
-  function rpcRequest(method, params){
+  function rpcRequest(method, params, timeoutMs){
     const id = RPC_ID++;
+    const waitMs = Math.max(5000, Number(timeoutMs) || 20000);
     return new Promise((resolve, reject) => {
       PENDING.set(id, {resolve, reject});
       window.parent.postMessage({jsonrpc: '2.0', id, method, params: params || {}}, '*');
-      setTimeout(() => { if (PENDING.has(id)) { PENDING.delete(id); reject(new Error('MCP 超时: ' + method)); } }, 20000);
+      setTimeout(() => { if (PENDING.has(id)) { PENDING.delete(id); reject(new Error('MCP 超时: ' + method)); } }, waitMs);
     });
   }
   function rpcNotify(method, params){ window.parent.postMessage({jsonrpc: '2.0', method, params: params || {}}, '*'); }
-  async function callServerTool(name, args){
-    const res = await rpcRequest('tools/call', {name, arguments: args || {}});
-    return res && res.structuredContent ? res.structuredContent : res;
+  async function callServerTool(name, args, timeoutMs){
+    const res = await rpcRequest('tools/call', {name, arguments: args || {}}, timeoutMs);
+    if (res && res.structuredContent) return res.structuredContent;
+    if (res && res.isError && Array.isArray(res.content) && res.content[0] && res.content[0].text) {
+      return {ok: false, error: res.content[0].text};
+    }
+    return res;
   }
 
   function setMiniRing(elId, pct, level){
@@ -408,7 +424,7 @@ input:focus,select:focus{border-color:var(--p1)}
   function render(payload){
     LAST_STATE = payload;
     const local = payload.local || {};
-    renderTitleTranslate(payload.title_translate);
+    renderTitleTranslate(payload.title_translate, (payload.dashboard && payload.dashboard.shared_title_translate) || (local && local.shared_title_translate));
     renderQuotaAutoSync(local.quota_auto_sync);
     $('devId').textContent = local.device_id || '--';
     const d0 = payload.dashboard;
@@ -417,8 +433,27 @@ input:focus,select:focus{border-color:var(--p1)}
     const srcTag = Array.isArray(local.sources) && local.sources.length ? local.sources.join('+') : 'app';
     $('parserTag').textContent = (local.parser_mode === 'transcript_fallback' ? '降级' : 'db') + ' · ' + srcTag;
     $('localMeta').textContent = `v${local.client_version || '--'} · 上次同步 ${fmtRel(local.last_sync_ts)} · 待补传 ${local.pending_count || 0} 条 · 自动升级`;
+    const af = local.account_filter || {};
+    const afEl = $('accountFilterMeta');
+    if (af.enabled) {
+      afEl.style.display = 'block';
+      const skipCnt = Number(af.skipped_turns_total || 0);
+      const emTxt = af.email_masked || '未知账号';
+      if (af.decision === 'allow') {
+        afEl.style.color = 'var(--ok)';
+        afEl.textContent = `账号过滤已启用 · 当前 ${emTxt}（拼车账号，正常上报${skipCnt > 0 ? ` · 累计拦截非拼车 ${skipCnt} 轮` : ''}）`;
+      } else if (af.decision === 'skip_other') {
+        afEl.style.color = 'var(--warn)';
+        afEl.textContent = `账号过滤已拦截 · 当前 ${emTxt} 非拼车账号，已自动跳过上报${skipCnt > 0 ? `（累计跳过 ${skipCnt} 轮）` : ''}`;
+      } else {
+        afEl.style.color = 'var(--warn)';
+        afEl.textContent = '账号过滤已启用 · 暂未检测到当前登录邮箱，已暂缓采集上报';
+      }
+    } else {
+      afEl.style.display = 'none';
+    }
 
-    const UI_VER = '1.4.4';
+    const UI_VER = '2.0.1';
     const ub = $('updateBanner');
     const upSt = payload.update_status || {};
     const prel = d0 && (d0.plugin_release || d0.client_release);
@@ -498,6 +533,14 @@ input:focus,select:focus{border-color:var(--p1)}
 
     renderWindowCard(q.five_hour, 'p5h', 'r5h', 'cd5h', 'burn5h', 'm5h', '满血待机 · 用后开始 5h 计时');
     renderWindowCard(q.weekly, 'pWk', 'rWk', 'cdWk', 'burnWk', 'mWk', '满血待机 · 用后开始 7 天计时');
+    const sh5 = q.five_hour && q.five_hour.smart_hint;
+    const shEl = $('smartHint5h');
+    if (sh5 && sh5.mode && sh5.mode !== 'normal' && sh5.message) {
+      shEl.style.display = 'block';
+      shEl.innerHTML = `<b>${esc(sh5.title || '错峰提示')}：</b>${esc(sh5.message)}`;
+    } else {
+      shEl.style.display = 'none';
+    }
 
     const act = d.activity || {};
     $('pActSync').textContent = act.last_sync ? `${act.last_sync.label} · ${fmtRel(act.last_sync.ts)}` : '暂无';
@@ -514,16 +557,21 @@ input:focus,select:focus{border-color:var(--p1)}
       if (act.last_reset.windows['5h'] != null) wp.push('5h');
       if (act.last_reset.windows['weekly'] != null) wp.push('周');
       $('pActReset').textContent = `${act.last_reset.label} (${wp.join('+')}) · ${fmtRel(act.last_reset.ts)}`;
-      const ageSec = Math.floor(Date.now() / 1000) - Number(act.last_reset.ts || 0);
+    } else {
+      $('pActReset').textContent = '尚未重置';
+    }
+    const wr = act.last_weekly_reset || (act.last_reset && act.last_reset.windows && act.last_reset.windows['weekly'] != null ? act.last_reset : null);
+    if (wr && wr.windows && wr.windows['weekly'] != null) {
+      const ageSec = Math.floor(Date.now() / 1000) - Number(wr.ts || 0);
       if (ageSec >= 0 && ageSec <= 43200) {
+        const wrWin = (wr.windows && wr.windows['5h'] != null) ? '5h+周' : '周额度';
         $('resetCelebrate').classList.add('show');
-        $('resetCelebrateSub').textContent = `${act.last_reset.label} · ${wp.join('+') || '额度'} 已刷新（${fmtRel(act.last_reset.ts)}）`;
-        $('resetCelebrateWin').textContent = `${wp.join('+')} · 100%`;
+        $('resetCelebrateSub').textContent = `${wr.label} · ${wrWin}已刷新（${fmtRel(wr.ts)}）`;
+        $('resetCelebrateWin').textContent = `${wrWin} · 100%`;
       } else {
         $('resetCelebrate').classList.remove('show');
       }
     } else {
-      $('pActReset').textContent = '尚未重置';
       $('resetCelebrate').classList.remove('show');
     }
 
@@ -537,6 +585,26 @@ input:focus,select:focus{border-color:var(--p1)}
     const b = d.billing;
     $('monthTag').textContent = b.month;
     $('allTok').textContent = fmtTok(b.total_tokens);
+    const pStrip = $('poolPromoStrip');
+    if (b.billing_mode === 'shares_residual' && Number(b.floating_pool_amount || 0) > 0) {
+      pStrip.style.display = 'block';
+      const cap = Number(b.floating_unit_price_cap || 0);
+      const eff = Number(b.effective_unit_price || 0);
+      const fold = Number(b.official_discount_fold || 0);
+      const actPct = Math.max(0, Math.min(100, Number(b.floating_activation_pct || 0)));
+      const remUsd = Number(b.floating_usd_to_full_load || 0);
+      $('poolPromoBar').style.width = actPct.toFixed(1) + '%';
+      $('poolPromoRight').textContent = eff > 0 ? `¥${eff.toFixed(2)}/$1` + (fold > 0 ? ` (${fold.toFixed(1)}折)` : '') : '待激活';
+      if (cap > 0 && b.floating_cap_triggered) {
+        $('poolPromoLeft').textContent = `⚡ 按量池激活 ${actPct.toFixed(0)}% · 再用 $${remUsd.toFixed(0)} 闲置归零`;
+      } else if (cap > 0) {
+        $('poolPromoLeft').textContent = '🎉 按量池已 100% 满载 · 闲置均摊 ¥0';
+      } else {
+        $('poolPromoLeft').textContent = `反重力按量池 ¥${Number(b.floating_pool_amount || 0).toFixed(0)}`;
+      }
+    } else {
+      pStrip.style.display = 'none';
+    }
     const myUid = (srvDev && srvDev.user_id) || local.user_id;
     const me = (d.members || []).find(m => m.user_id === myUid);
     $('meCny').textContent = me ? ('¥' + me.total_cny.toFixed(2)) : '--';
@@ -554,9 +622,12 @@ input:focus,select:focus{border-color:var(--p1)}
     $('me5hMark50').textContent = `${warn5.toFixed(0)}%常规`;
     $('me5hMark75').style.left = lim5 + '%';
     $('me5hMark75').textContent = `${lim5.toFixed(0)}%红线`;
+    const meSt5 = (me && me.five_hour_status) || 'ok';
     $('me5hBarTxt').textContent = me5 >= lim5
       ? `${me5.toFixed(1)}% · 已达 ${lim5.toFixed(0)}% 红线！请错峰`
-      : (me5 >= warn5 ? `${me5.toFixed(1)}% · 已超 ${warn5.toFixed(0)}% 常规线` : `${me5.toFixed(1)}% · 安全充裕（距 ${warn5.toFixed(0)}% 线）`);
+      : (me5 >= warn5
+        ? (meSt5 === 'relaxed' ? `${me5.toFixed(1)}% · 错峰/清仓放宽中（≤${lim5.toFixed(0)}%）` : `${me5.toFixed(1)}% · 已超 ${warn5.toFixed(0)}% 常规线`)
+        : `${me5.toFixed(1)}% · 安全充裕（距 ${warn5.toFixed(0)}% 线）`);
 
     const myDevsWrap = $('myDevsWrap');
     if (me && Array.isArray(me.devices) && me.devices.length > 0) {
@@ -577,16 +648,17 @@ input:focus,select:focus{border-color:var(--p1)}
       const isMe = (me && m.user_id === me.user_id) || m.user_id === myUid;
       const p5 = Number(m.five_hour_share_pct || 0);
       const st5 = m.five_hour_status || 'ok';
-      const p5Style = st5 === 'limit' ? 'color:var(--bad);border-color:rgba(242,109,125,.5)' : (st5 === 'warn' ? 'color:var(--warn);border-color:rgba(241,199,110,.5)' : '');
+      const p5Style = st5 === 'limit' ? 'color:var(--bad);border-color:rgba(242,109,125,.5)' : (st5 === 'warn' ? 'color:var(--warn);border-color:rgba(241,199,110,.5)' : (st5 === 'relaxed' ? 'color:var(--ok);border-color:rgba(126,182,170,.5)' : ''));
       return `
       <div class="row ${isMe ? 'me' : ''}">
         <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
           <b>${esc(m.display_name)}</b>
           ${isMe ? '<span class="pill">我</span>' : ''}
+          ${m.seat_only ? '<span class="pill" style="color:var(--ok);border-color:rgba(126,182,170,.45)">仅坑位</span>' : ''}
           ${m.device_count > 1 ? `<span class="pill">${m.device_count}台设备</span>` : ''}
           <button class="btn" style="padding:1px 6px;font-size:10.5px" data-mr-uid="${esc(m.user_id)}" data-mr-name="${esc(m.display_name)}">改名</button>
           ${p5 > 0 ? `<span class="pill mono" style="${p5Style}">5h ${p5.toFixed(1)}%</span>` : ''}
-          <span class="sub" style="margin-top:0">${m.calls > 0 ? (fmtTok(m.total_tokens) + ' tok') : '待接入 · 0 tok'}</span>
+          <span class="sub" style="margin-top:0">${m.calls > 0 ? (fmtTok(m.total_tokens) + ' tok') : (m.seat_only ? '固定坑位' : '待接入 · 0 tok')}</span>
         </div>
         <div class="mono" style="text-align:right">
           <b>¥${m.total_cny.toFixed(2)}</b>
@@ -732,7 +804,7 @@ input:focus,select:focus{border-color:var(--p1)}
           RESTART_POLL_TIMER = null;
           render(st);
           setMsg(`✅ 已自动热重启并生效（v${curVer}）`);
-          if (curVer !== '1.4.4') {
+          if (curVer !== '1.4.9') {
             try { window.location.reload(); } catch (e) {}
           }
           return;
@@ -810,7 +882,7 @@ input:focus,select:focus{border-color:var(--p1)}
     finally { $('btnQaNow').disabled = false; }
   });
 
-  function renderTitleTranslate(tt){
+  function renderTitleTranslate(tt, sharedTt){
     const card = $('ttCard');
     if (!tt || !tt.available) {
       card.style.display = 'none';
@@ -818,22 +890,28 @@ input:focus,select:focus{border-color:var(--p1)}
     }
     card.style.display = 'block';
     const on = !!tt.enabled;
-    $('ttBadge').textContent = on ? '已开启' : '已关闭';
-    $('ttBadge').style.color = on ? 'var(--ok)' : 'var(--dim)';
-    $('ttBadge').style.borderColor = on ? 'rgba(79,209,165,.45)' : 'var(--line)';
+    const sharedAvail = !!(tt.shared_available || (sharedTt && sharedTt.available));
+    const usingShared = !tt.has_api_key && sharedAvail;
+    $('ttBadge').textContent = on ? (usingShared ? '已开启 · 车队共享' : '已开启') : (usingShared ? '已关闭 · 免填Key' : '已关闭');
+    $('ttBadge').style.color = on ? 'var(--ok)' : (usingShared ? 'var(--ok)' : 'var(--dim)');
+    $('ttBadge').style.borderColor = (on || usingShared) ? 'rgba(79,209,165,.45)' : 'var(--line)';
     $('btnTtToggle').textContent = on ? '关闭自动' : '开启自动';
     $('btnTtToggle').className = on ? 'btn danger' : 'btn primary';
-    $('inTtModel').value = tt.model || 'deepseek-ai/DeepSeek-V3.2';
+    $('inTtModel').value = tt.model || (sharedTt && sharedTt.model) || 'deepseek-ai/DeepSeek-V3.2';
     $('inTtBase').value = tt.api_base || 'https://api.siliconflow.cn/v1';
-    $('inTtKey').placeholder = tt.has_api_key ? (`已配置 (${tt.api_key_masked || '***'})，留空不修改`) : '填入 sk-...';
+    $('inTtKey').placeholder = tt.has_api_key
+      ? (`已配置自定义 Key (${tt.api_key_masked || '***'})，留空不修改`)
+      : (sharedAvail ? '已接入车队共享免费翻译，留空即可用（也可填自有 Key 覆盖）' : '填入 pk-... 或 sk-...');
     const lr = tt.last_run || {};
     if (lr && lr.ts) {
       const txt = lr.mode === 'batch'
         ? `上次批量 (${fmtRel(lr.ts)})：改名 ${lr.updated || 0} 条`
         : `最近改名 (${fmtRel(lr.ts)})：「${lr.new || '--'}」`;
-      $('ttDesc').textContent = txt;
+      $('ttDesc').textContent = usingShared ? `${txt} · 车队共享免费 Key` : txt;
     } else {
-      $('ttDesc').textContent = '每轮结束时若标题为纯英文，由硅基流动 DeepSeek-V3.2 自动改名为中文。';
+      $('ttDesc').textContent = usingShared
+        ? '已接入车队共享免费硅基流动 DeepSeek-V3.2（无需自填 Key），开启后每轮自动将纯英文标题改名为中文。'
+        : '每轮结束时若标题为纯英文，由硅基流动 DeepSeek-V3.2 自动改名为中文。';
     }
   }
 
@@ -870,11 +948,12 @@ input:focus,select:focus{border-color:var(--p1)}
     $('btnTtBatch').disabled = true; $('ttMsg').textContent = '正在调用 DeepSeek-V3.2 批量翻译存量英文标题，请稍候…';
     try {
       const st = await callServerTool('pool_title_translate_batch', {}, 120000);
-      render(st);
-      const br = st.title_batch_result || {};
+      if (st && st.dashboard) render(st);
+      const br = (st && st.title_batch_result) || {};
+      const errMsg = br.error || (st && st.error) || '未知错误';
       $('ttMsg').textContent = br.ok
         ? `批量完成：共改名 ${br.updated_count || 0} 条（跳过 ${br.skipped_count || 0} 条，失败 ${br.error_count || 0} 条）`
-        : ('批量失败：' + (br.error || '未知错误'));
+        : ('批量失败：' + errMsg);
     } catch (e) { $('ttMsg').textContent = '批量失败：' + e.message; }
     finally { $('btnTtBatch').disabled = false; }
   });
@@ -883,7 +962,7 @@ input:focus,select:focus{border-color:var(--p1)}
     try {
       const initRes = await rpcRequest('ui/initialize', {
         protocolVersion: '2026-01-26',
-        appInfo: {name: 'ag-quota-pool', version: '1.4.4'},
+        appInfo: {name: 'ag-quota-pool', version: '2.0.1'},
         appCapabilities: {},
       });
       if (initRes && initRes.hostContext) applyHostContext(initRes.hostContext);

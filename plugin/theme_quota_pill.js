@@ -1,4 +1,4 @@
-// AG_QUOTA_POOL_PILL_MANAGED v1.4.4
+// AG_QUOTA_POOL_PILL_MANAGED v1.4.6
 // 反重力拼车 · 对话框底部 tok/s ttft 右侧实时共享池水位胶囊 (theme-patch user/custom.js 扩展)
 (function initAgQuotaPoolPill(ctx) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
@@ -6,6 +6,10 @@
 
   const PILL_ATTR = 'data-ag-quota-pill';
   const PILL_CLS = 'ag-quota-pool-pill';
+  const MODE_ATTR = 'data-ag-quota-row-mode';
+  const NO_SEP_ATTR = 'data-ag-quota-no-sep';
+  const METRICS_PILL_SEL = '[data-ag-metrics-pill="1"], .ag-live-metrics-pill, #ag-live-metrics-pill';
+  const METRICS_TEXT_SEL = '[data-ag-metrics-text="1"], .ag-live-metrics-text, #ag-live-metrics-text';
   const STYLE_ID = 'ag-quota-pool-pill-style';
   const TT_ID = 'ag-quota-pool-tooltip';
   const WS_URL = 'ws://127.0.0.1:58912';
@@ -20,6 +24,8 @@
   let hideTtTimer = null;
   let activePill = null;
   let mo = null;
+  let ro = null;
+  const observedResizeEls = new WeakSet();
 
   const esc = (s) =>
     String(s == null ? '' : s)
@@ -74,10 +80,27 @@
         opacity: 1;
         background-color: rgba(128, 128, 128, 0.12);
       }
-      .${PILL_CLS}:first-child {
+      .${PILL_CLS}:first-child,
+      .${PILL_CLS}[${NO_SEP_ATTR}="1"] {
         margin-left: 0;
         padding-left: 4px;
         border-left: none;
+      }
+      .${PILL_CLS}[${MODE_ATTR}="bottom"] {
+        display: flex !important;
+        align-items: center;
+        align-self: stretch !important;
+        box-sizing: border-box !important;
+        width: calc(100% - 8px) !important;
+        max-width: calc(100% - 8px) !important;
+        height: 22px !important;
+        min-height: 22px !important;
+        max-height: 22px !important;
+        margin: 2px 4px 1px 4px !important;
+        padding: 2px 6px 0 6px !important;
+        border-left: none !important;
+        border-top: 1px dashed rgba(128, 128, 128, 0.22) !important;
+        border-radius: 6px;
       }
       .${PILL_CLS} .ag-qp-dot {
         width: 6px;
@@ -88,6 +111,8 @@
       }
       .${PILL_CLS} .ag-qp-txt {
         display: inline-block;
+        flex: 0 0 auto;
+        white-space: nowrap;
         color: inherit;
       }
       #${TT_ID} {
@@ -299,18 +324,28 @@
     tt.setAttribute('data-visible', '1');
   }
 
+  function setDotAndText(pill, dot, txt, dotColor, nextText) {
+    if (pill.__agLastDot !== dotColor) {
+      pill.__agLastDot = dotColor;
+      dot.style.background = dotColor;
+    }
+    if (pill.__agLastText !== nextText) {
+      pill.__agLastText = nextText;
+      txt.textContent = nextText;
+    }
+  }
+
   function updatePillContent(pill) {
     if (!pill) return;
     const dot = pill.querySelector('.ag-qp-dot');
     const txt = pill.querySelector('.ag-qp-txt');
     if (!dot || !txt) return;
     if (!latestData || !latestData.ok) {
-      dot.style.background = '#94a6ba';
-      txt.textContent = '池 --';
+      setDotAndText(pill, dot, txt, '#94a6ba', '池 --');
       return;
     }
     const ol = latestData.overall_light || { level: 'green' };
-    dot.style.background = levelColor(ol.level);
+    const dotColor = levelColor(ol.level);
     const fh = latestData.five_hour || {};
     const wk = latestData.weekly || {};
     const fhTxt = fh.mode === 'idle_full' ? '满' : `${Math.round(Number(fh.remaining_pct || 0))}%`;
@@ -318,11 +353,14 @@
     const me5 = Number(latestData.me_5h_pct || 0);
     const warn5 = Number(latestData.member_5h_warn_pct || 50);
     const meWarn = me5 >= warn5 ? ` · 我${Math.round(me5)}%` : '';
-    txt.textContent = `5h ${fhTxt} · 周 ${wkTxt}${meWarn}`;
+    setDotAndText(pill, dot, txt, dotColor, `5h ${fhTxt} · 周 ${wkTxt}${meWarn}`);
     if (activePill === pill) {
       const tt = document.getElementById(TT_ID);
       if (tt && tt.getAttribute('data-visible') === '1') {
-        tt.innerHTML = renderTooltipHtml(latestData);
+        const nextHtml = renderTooltipHtml(latestData);
+        if (tt.innerHTML !== nextHtml) {
+          tt.innerHTML = nextHtml;
+        }
       }
     }
   }
@@ -352,55 +390,208 @@
     return pill;
   }
 
-  function findMetricsAnchors() {
-    const anchors = [];
-    const pills = document.querySelectorAll('[data-ag-metrics-pill="1"], .ag-live-metrics-pill');
-    for (let i = 0; i < pills.length; i++) {
-      const p = pills[i];
-      if (p && p.isConnected) anchors.push({ type: 'pill', el: p });
+  function isElementVisible(el) {
+    if (!el || !el.isConnected) return false;
+    if (el.style && el.style.display === 'none') return false;
+    try {
+      return window.getComputedStyle(el).display !== 'none';
+    } catch (e) {
+      return true;
     }
-    if (anchors.length > 0) return anchors;
-    // 若用户未开启 metrics 胶囊，退回到输入框底栏左组末尾
-    const boxes = document.querySelectorAll('#antigravity\\.agentSidePanelInputBox, [id="antigravity.agentSidePanelInputBox"], .agy-composer-footer');
-    for (let i = 0; i < boxes.length; i++) {
-      const box = boxes[i];
-      const footer = box.classList && box.classList.contains('agy-composer-footer') ? box : box.querySelector('.agy-composer-footer');
-      if (footer && footer.children && footer.children[0]) {
-        anchors.push({ type: 'group', el: footer.children[0] });
+  }
+
+  function isAnyPillNode(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.getAttribute && (el.getAttribute(PILL_ATTR) === '1' || el.getAttribute('data-ag-metrics-pill') === '1')) {
+      return true;
+    }
+    if (el.id === 'ag-live-metrics-pill') return true;
+    return !!(el.classList && (el.classList.contains(PILL_CLS) || el.classList.contains('ag-live-metrics-pill')));
+  }
+
+  function getInputBoxes() {
+    const boxes = Array.from(
+      document.querySelectorAll('#antigravity\\.agentSidePanelInputBox, [id="antigravity.agentSidePanelInputBox"]')
+    );
+    if (boxes.length > 0) return boxes;
+    return Array.from(document.querySelectorAll('.agy-composer-footer'));
+  }
+
+  function findFooterRow(box) {
+    if (!box) return null;
+    if (box.classList && box.classList.contains('agy-composer-footer')) {
+      return box.children && box.children.length >= 2 ? box : null;
+    }
+    const directFooter = box.querySelector('.agy-composer-footer');
+    if (directFooter && directFooter.children && directFooter.children.length >= 2) {
+      return directFooter;
+    }
+    const rows = box.querySelectorAll('div.flex.w-full.items-center.justify-between');
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.getAttribute('data-testid') === 'input-box-bottom-toolbar') continue;
+      if (r.querySelector('[data-testid="model-selector-trigger"], [data-testid="send-button"]')) {
+        return r;
       }
     }
-    return anchors;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.getAttribute('data-testid') !== 'input-box-bottom-toolbar') return r;
+    }
+    return directFooter || null;
+  }
+
+  function measureBaseLeftWidth(leftGroup) {
+    let w = 0;
+    if (!leftGroup || !leftGroup.children) return w;
+    for (let i = 0; i < leftGroup.children.length; i++) {
+      const ch = leftGroup.children[i];
+      if (isAnyPillNode(ch)) continue;
+      const cw = Math.max(ch.offsetWidth || 0, ch.scrollWidth || 0);
+      if (cw > 0) w += cw;
+    }
+    return w;
+  }
+
+  function computeNeededQuotaWidth(pill) {
+    if (!pill) return 115;
+    const txt = pill.querySelector('.ag-qp-txt');
+    const txtW = txt ? Math.max(txt.scrollWidth || 0, txt.offsetWidth || 0) : 0;
+    // dot(6) + gap(4) + padding(7+6) + border(1) + margin-left(4) + 余量(6) = 34
+    const est = txtW > 0 ? Math.ceil(txtW + 34) : 115;
+    if (pill.isConnected && pill.getAttribute(MODE_ATTR) !== 'bottom') {
+      return Math.max(est, Math.ceil((pill.offsetWidth || 0) + 4));
+    }
+    return est;
+  }
+
+  function computeNeededMetricsWidth(metricsPill) {
+    if (!metricsPill || !isElementVisible(metricsPill)) return 0;
+    const textEl = metricsPill.querySelector(METRICS_TEXT_SEL);
+    const textScrollW = textEl ? textEl.scrollWidth || 0 : 0;
+    return textScrollW > 0 ? Math.ceil(textScrollW + 12) : 0;
+  }
+
+  function ensureResizeObserverForRow(bottomRow, rightGroup) {
+    if (typeof ResizeObserver !== 'function') return;
+    if (!ro) {
+      ro = new ResizeObserver(() => scheduleSync());
+    }
+    const watch = (el) => {
+      if (el && el.nodeType === 1 && !observedResizeEls.has(el)) {
+        observedResizeEls.add(el);
+        try { ro.observe(el); } catch (e) {}
+      }
+    };
+    watch(bottomRow);
+    watch(rightGroup);
+  }
+
+  // 与美化插件 runtime.js 的 middle/bottom 滞回逻辑解耦协同：
+  // 美化插件 measureNaturalLeftWidth 不会跳过本胶囊，因此本胶囊必须先于美化插件退到底部独立行，
+  // 且回归同行需满足更宽松的滞回门槛，防止两者在临界宽度来回互相挤出导致闪烁。
+  function shouldUseBottomRow(bottomRow, leftGroup, rightGroup, metricsPill, metricsVisible, qPill) {
+    const rowW = bottomRow.clientWidth || 0;
+    if (rowW <= 0) return false;
+    const baseLeftW = measureBaseLeftWidth(leftGroup);
+    const rightW = rightGroup ? rightGroup.offsetWidth || 0 : 0;
+    const neededQuotaW = computeNeededQuotaWidth(qPill);
+    const availWithQuota = rowW - baseLeftW - rightW - 8 - neededQuotaW;
+    const prevMode = qPill.getAttribute(MODE_ATTR) || 'middle';
+
+    if (metricsVisible) {
+      const metricsInBottom =
+        metricsPill.getAttribute('data-ag-row-mode') === 'bottom' || metricsPill.parentElement !== leftGroup;
+      if (metricsInBottom) return true;
+      const neededMetricsW = computeNeededMetricsWidth(metricsPill);
+      const enterMetricsBottomPx = Math.max(165, neededMetricsW);
+      const exitMetricsBottomPx = Math.max(180, enterMetricsBottomPx + 16);
+      const leaveMiddleThreshold = enterMetricsBottomPx + 10;
+      const returnMiddleThreshold = exitMetricsBottomPx + 28;
+      return prevMode === 'bottom'
+        ? availWithQuota < returnMiddleThreshold
+        : availWithQuota < leaveMiddleThreshold;
+    }
+
+    return prevMode === 'bottom' ? availWithQuota < 28 : availWithQuota < 4;
+  }
+
+  function hasVisiblePrevSibling(el) {
+    let cur = el ? el.previousElementSibling : null;
+    while (cur) {
+      if (isElementVisible(cur)) return true;
+      cur = cur.previousElementSibling;
+    }
+    return false;
+  }
+
+  function setAttrIfChanged(el, name, val) {
+    if (el.getAttribute(name) !== val) {
+      el.setAttribute(name, val);
+    }
+  }
+
+  function removeAttrIfPresent(el, name) {
+    if (el.hasAttribute(name)) {
+      el.removeAttribute(name);
+    }
   }
 
   function syncQuotaPills() {
     if (destroyed) return;
     injectStyle();
-    const anchors = findMetricsAnchors();
+    const boxes = getInputBoxes();
     const activeSet = new Set();
 
-    for (let i = 0; i < anchors.length; i++) {
-      const a = anchors[i];
-      const parent = a.type === 'pill' ? a.el.parentElement : a.el;
-      if (!parent || !parent.isConnected) continue;
-      let qPill = null;
-      const children = parent.children;
-      for (let j = 0; j < children.length; j++) {
-        if (children[j].getAttribute && children[j].getAttribute(PILL_ATTR) === '1') {
-          qPill = children[j];
-          break;
-        }
-      }
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      if (!box || !box.isConnected) continue;
+      const bottomRow = findFooterRow(box);
+      if (!bottomRow || !bottomRow.children || !bottomRow.children[0]) continue;
+      const leftGroup = bottomRow.children[0];
+      const rightGroup = bottomRow.children[1] || null;
+      const cardParent = bottomRow.parentElement || null;
+      const scope = box !== bottomRow && box.contains(bottomRow) ? box : (cardParent || bottomRow);
+
+      ensureResizeObserverForRow(bottomRow, rightGroup);
+
+      const metricsPill = scope.querySelector(METRICS_PILL_SEL);
+      const metricsVisible = isElementVisible(metricsPill);
+
+      let qPill = scope.querySelector(`[${PILL_ATTR}="1"]`);
       if (!qPill) {
         qPill = createQuotaPill();
       }
-      if (a.type === 'pill') {
-        if (qPill.parentElement !== parent || qPill.previousElementSibling !== a.el) {
-          a.el.after(qPill);
-        }
-      } else if (qPill.parentElement !== parent) {
-        parent.appendChild(qPill);
-      }
       updatePillContent(qPill);
+
+      const useBottom = Boolean(
+        cardParent && shouldUseBottomRow(bottomRow, leftGroup, rightGroup, metricsPill, metricsVisible, qPill)
+      );
+
+      if (useBottom) {
+        setAttrIfChanged(qPill, MODE_ATTR, 'bottom');
+        removeAttrIfPresent(qPill, NO_SEP_ATTR);
+        const anchorSibling =
+          metricsVisible && metricsPill.parentElement === cardParent ? metricsPill : bottomRow;
+        if (qPill.parentElement !== cardParent || qPill.previousElementSibling !== anchorSibling) {
+          anchorSibling.after(qPill);
+        }
+      } else {
+        setAttrIfChanged(qPill, MODE_ATTR, 'middle');
+        if (metricsVisible && metricsPill.parentElement === leftGroup) {
+          if (qPill.parentElement !== leftGroup || qPill.previousElementSibling !== metricsPill) {
+            metricsPill.after(qPill);
+          }
+        } else if (qPill.parentElement !== leftGroup || qPill.nextElementSibling !== null) {
+          leftGroup.appendChild(qPill);
+        }
+        if (hasVisiblePrevSibling(qPill)) {
+          removeAttrIfPresent(qPill, NO_SEP_ATTR);
+        } else {
+          setAttrIfChanged(qPill, NO_SEP_ATTR, '1');
+        }
+      }
+
       activeSet.add(qPill);
     }
 
@@ -477,15 +668,34 @@
     }
   }
 
+  function isOwnMutationTarget(node) {
+    if (!node) return false;
+    const el = node.nodeType === 1 ? node : node.parentElement;
+    if (!el || !el.closest) return false;
+    return Boolean(el.closest(`[${PILL_ATTR}="1"], #${TT_ID}, #${STYLE_ID}`));
+  }
+
+  function onWindowResize() {
+    scheduleSync();
+  }
+
   injectStyle();
   syncQuotaPills();
   connectWs();
   fallbackTimer = setInterval(() => {
     if (!ws || ws.readyState !== 1) pollMgyFallback();
   }, 30000);
+  window.addEventListener('resize', onWindowResize);
 
   if (typeof MutationObserver === 'function' && document.body) {
-    mo = new MutationObserver(() => scheduleSync());
+    mo = new MutationObserver((mutations) => {
+      for (let i = 0; i < mutations.length; i++) {
+        if (!isOwnMutationTarget(mutations[i].target)) {
+          scheduleSync();
+          return;
+        }
+      }
+    });
     mo.observe(document.body, { childList: true, subtree: true });
   }
 
@@ -495,8 +705,13 @@
     if (wsRetryTimer) clearTimeout(wsRetryTimer);
     if (fallbackTimer) clearInterval(fallbackTimer);
     if (hideTtTimer) clearTimeout(hideTtTimer);
+    window.removeEventListener('resize', onWindowResize);
     if (mo) {
       try { mo.disconnect(); } catch (e) {}
+    }
+    if (ro) {
+      try { ro.disconnect(); } catch (e) {}
+      ro = null;
     }
     if (ws) {
       try { ws.close(); } catch (e) {}

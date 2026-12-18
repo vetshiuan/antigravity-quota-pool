@@ -65,14 +65,14 @@ def _extract_app_data_dir(payload: dict) -> str:
 def _is_title_translate_enabled(cfg_path: pathlib.Path) -> bool:
     try:
         if not cfg_path.is_file():
-            return True
+            return False
         data = json.loads(cfg_path.read_text(encoding="utf-8"))
         sec = data.get("title_translate")
         if not isinstance(sec, dict):
-            return True
-        return bool(sec.get("enabled", True))
+            return False
+        return bool(sec.get("enabled", False))
     except Exception:
-        return True
+        return False
 
 
 def main():

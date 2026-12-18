@@ -1,7 +1,7 @@
 {
   "name": "ag-quota-pool",
   "displayName": "反重力拼车看板",
-  "version": "1.4.4",
+  "version": "2.0.1",
   "description": "Zero-dependency privacy-safe Antigravity quota pool monitor and side-pane dashboard for Google AI Ultra 20x sharing groups.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

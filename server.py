@@ -15,6 +15,7 @@
 import argparse
 import copy
 import datetime as dt
+import fnmatch
 import hashlib
 import hmac
 import json
@@ -28,8 +29,10 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+import urllib.error
+import urllib.request
 
-SERVER_VERSION = "1.4.4"
+SERVER_VERSION = "2.0.1"
 BASE_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = BASE_DIR / "server_config.json"
 DEFAULT_DB_PATH = BASE_DIR / "billing.db"
@@ -42,6 +45,49 @@ SUB_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
 WINDOW_5H_SEC = 5 * 3600
 WINDOW_WEEK_SEC = 7 * 86400
 MAX_BODY_BYTES = 8 * 1024 * 1024  # 8 MiB
+
+TITLE_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+DEFAULT_SHARED_TITLE_TRANSLATE = {
+    "enabled": False,
+    "provider": "siliconflow",
+    "api_base": "https://api.siliconflow.cn/v1",
+    "api_key": "",
+    "model": "deepseek-ai/DeepSeek-V3.2",
+}
+DEFAULT_PLAN_PRESETS = {
+    "ultra_5x": {
+        "label": "AI Ultra 5x (799 HKD)",
+        "currency": "HKD",
+        "monthly_bill_amount": 799.0,
+        "billing_mode": "shares_residual",
+        "fee_currency": "CNY",
+        "fixed_seat_per_member": 75.0,
+        "floating_unit_price_cap": 1.0,
+        "colab_fixed_amount": 25.0,
+        "tier_name": "Google AI Ultra 5x",
+        "tier_multiplier": 5.0,
+    },
+    "ultra_20x": {
+        "label": "AI Ultra 20x (1588 HKD)",
+        "currency": "HKD",
+        "monthly_bill_amount": 1588.0,
+        "billing_mode": "shares_residual",
+        "fee_currency": "CNY",
+        "fixed_seat_per_member": 100.0,
+        "floating_unit_price_cap": 1.0,
+        "colab_fixed_amount": 50.0,
+        "tier_name": "Google AI Ultra 20x",
+        "tier_multiplier": 20.0,
+    },
+}
+TITLE_SYSTEM_PROMPT = """你是一个精准的对话标题命名助手。根据用户的原始首句需求（主要依据）和系统自动生成的英文标题（仅作辅助参考），生成1个简短、自然、准确的简体中文对话标题。
+
+严格规则：
+1. 只输出最终标题文本，禁止任何解释、前缀（如“标题：”“输出：”）、引号、书名号或结尾标点。
+2. 长度控制在 6 到 18 个汉字左右（含英文专有名词），不要超过 24 个字符。
+3. 必须以“用户原始需求”的语义为准；若英文标题出现明显误译（例如把“反重力”翻成 Fancapital、把“拼车”误译），一律以中文原始需求为准。
+4. 保留关键专有名词和技术词（如：反重力、拼车、MCP、API、SSH、Docker、Nginx、PowerShell、DeepSeek、Git、Python、TypeScript、SQLite）。
+5. 用动宾结构或主题短语概括核心任务，不要照抄长句，也不要保留 /plan 等斜杠命令前缀。"""
 
 
 def utc_now_ts() -> int:
@@ -67,6 +113,122 @@ def safe_str(val, max_len: int = 128) -> str:
         return ""
     s = str(val).strip()
     return s[:max_len]
+
+
+def normalize_email_patterns(raw) -> list:
+    if raw is None:
+        return []
+    items = []
+    if isinstance(raw, str):
+        items = re.split(r"[,;\s]+", raw)
+    elif isinstance(raw, (list, tuple, set)):
+        for x in raw:
+            if isinstance(x, str):
+                items.extend(re.split(r"[,;\s]+", x))
+    out = []
+    seen = set()
+    for it in items:
+        s = safe_str(it, 160).lower()
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
+    return out
+
+
+def email_matches_allowlist(email: str, patterns: list) -> bool:
+    """判断邮箱是否命中白名单（空白名单默认放行；支持精确匹配与 * / ? 通配符）。"""
+    pats = normalize_email_patterns(patterns)
+    if not pats:
+        return True
+    em = safe_str(email, 160).lower()
+    if not em:
+        return False
+    for pat in pats:
+        if ("*" in pat) or ("?" in pat):
+            if fnmatch.fnmatchcase(em, pat):
+                return True
+        elif em == pat:
+            return True
+    return False
+
+
+def normalize_user_id(raw, max_len: int = 128) -> str:
+    """规范化成员唯一 ID：邮箱统一转小写，兼容非邮箱旧 ID。"""
+    s = safe_str(raw, max_len)
+    if s and "@" in s:
+        return s.lower()
+    return s
+
+
+def mask_secret_key(key: str) -> str:
+    k = safe_str(key, 256)
+    if not k:
+        return ""
+    if len(k) <= 10:
+        return k[:2] + "***"
+    return k[:6] + "..." + k[-4:]
+
+
+def normalize_plan_presets(raw) -> dict:
+    out = copy.deepcopy(DEFAULT_PLAN_PRESETS)
+    if isinstance(raw, dict):
+        for key, item in raw.items():
+            k = safe_str(key, 32)
+            if not k or not isinstance(item, dict):
+                continue
+            base = dict(out.get(k) or out["ultra_5x"])
+            if item.get("label"):
+                base["label"] = safe_str(item.get("label"), 80)
+            if item.get("currency"):
+                base["currency"] = safe_str(item.get("currency"), 12).upper()
+            if item.get("monthly_bill_amount") is not None:
+                base["monthly_bill_amount"] = max(0.0, safe_float(item.get("monthly_bill_amount"), base["monthly_bill_amount"]))
+            if item.get("billing_mode"):
+                bm = safe_str(item.get("billing_mode"), 32).lower()
+                if bm in ("ratio", "shares_residual"):
+                    base["billing_mode"] = bm
+            if item.get("fee_currency") is not None:
+                base["fee_currency"] = safe_str(item.get("fee_currency"), 12).upper()
+            if item.get("fixed_seat_per_member") is not None:
+                base["fixed_seat_per_member"] = max(0.0, safe_float(item.get("fixed_seat_per_member"), base["fixed_seat_per_member"]))
+            if item.get("floating_unit_price_cap") is not None:
+                base["floating_unit_price_cap"] = max(0.0, safe_float(item.get("floating_unit_price_cap"), base.get("floating_unit_price_cap", 1.0)))
+            if item.get("colab_fixed_amount") is not None:
+                base["colab_fixed_amount"] = max(0.0, safe_float(item.get("colab_fixed_amount"), base["colab_fixed_amount"]))
+            if item.get("tier_name"):
+                base["tier_name"] = safe_str(item.get("tier_name"), 80)
+            if item.get("tier_multiplier") is not None:
+                base["tier_multiplier"] = max(0.01, safe_float(item.get("tier_multiplier"), base["tier_multiplier"]))
+            out[k] = base
+    return out
+
+
+def normalize_shared_title_config(raw) -> dict:
+    sec = raw if isinstance(raw, dict) else {}
+    out = dict(DEFAULT_SHARED_TITLE_TRANSLATE)
+    out["enabled"] = bool(sec.get("enabled", False))
+    if sec.get("provider"):
+        out["provider"] = safe_str(sec.get("provider"), 64) or out["provider"]
+    if sec.get("api_base"):
+        out["api_base"] = safe_str(sec.get("api_base"), 256).rstrip("/") or out["api_base"]
+    if sec.get("api_key"):
+        out["api_key"] = safe_str(sec.get("api_key"), 256)
+    if sec.get("model"):
+        out["model"] = safe_str(sec.get("model"), 128) or out["model"]
+    return out
+
+
+def clean_translated_title(raw: str) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    s = re.sub(r"<think>.*?</think>", "", s, flags=re.S | re.I).strip()
+    lines = [ln.strip() for ln in s.splitlines() if ln.strip()]
+    s = lines[0] if lines else ""
+    s = re.sub(r"^(?:输出|标题|中文标题|Title)\s*[:：]\s*", "", s, flags=re.I).strip()
+    s = s.strip(" \"'“”‘’《》【】`")
+    s = re.sub(r"[。！？!?.,;:；：]+$", "", s).strip()
+    return s[:36]
 
 
 def safe_int(val, default: int = 0, minimum: int = 0) -> int:
@@ -153,6 +315,37 @@ def compute_event_usd(input_tokens: int, cached_tokens: int, output_tokens: int,
         + ca_tok * float(rule.get("cached_per_1m", 0.0))
         + out_tok * float(rule.get("output_per_1m", 0.0))
     ) / 1_000_000.0
+
+
+def get_public_model_pricing(config: dict) -> dict:
+    """提取脱敏后的公开模型单价表，供所有已登录成员在网页看板查看计费标准。"""
+    pricing_cfg = config.get("model_pricing") or {}
+    fb = pricing_cfg.get("default_gemini_fallback") or {}
+    rules_out = []
+    for rule in pricing_cfg.get("rules") or []:
+        if not isinstance(rule, dict):
+            continue
+        rules_out.append(
+            {
+                "key": safe_str(rule.get("key") or "unknown", 64),
+                "label": safe_str(rule.get("label") or rule.get("key") or "Unknown", 80),
+                "billable": bool(rule.get("billable", True)),
+                "input_per_1m": round(max(0.0, safe_float(rule.get("input_per_1m"), 0.0)), 6),
+                "cached_per_1m": round(max(0.0, safe_float(rule.get("cached_per_1m"), 0.0)), 6),
+                "output_per_1m": round(max(0.0, safe_float(rule.get("output_per_1m"), 0.0)), 6),
+            }
+        )
+    return {
+        "default_gemini_fallback": {
+            "key": safe_str(fb.get("key") or "gemini-other", 64),
+            "label": safe_str(fb.get("label") or "Gemini 其他(兜底单价)", 80),
+            "billable": bool(fb.get("billable", True)),
+            "input_per_1m": round(max(0.0, safe_float(fb.get("input_per_1m"), 3.0)), 6),
+            "cached_per_1m": round(max(0.0, safe_float(fb.get("cached_per_1m"), 0.15)), 6),
+            "output_per_1m": round(max(0.0, safe_float(fb.get("output_per_1m"), 15.0)), 6),
+        },
+        "rules": rules_out,
+    }
 
 
 def quota_light(pct: float) -> dict:
@@ -280,12 +473,39 @@ class QuotaPoolStore:
             for k, v in new_cfg.items():
                 if k in ("group_token", "admin_password") and not str(v or "").strip():
                     continue
+                if k == "shared_title_translate" and isinstance(v, dict):
+                    prev_st = normalize_shared_title_config(current.get("shared_title_translate"))
+                    next_st = normalize_shared_title_config(v)
+                    if not next_st["api_key"] and not bool(v.get("clear_api_key")):
+                        next_st["api_key"] = prev_st["api_key"]
+                    merged[k] = next_st
+                    continue
                 merged[k] = v
             # 基本校验
             if safe_float(merged.get("monthly_bill_amount"), -1) < 0:
                 raise ValueError("monthly_bill_amount 不能为负数")
             if safe_float(merged.get("exchange_rate_cny"), 0) <= 0:
                 raise ValueError("exchange_rate_cny 必须大于 0")
+            if "billing_start_ts" in merged:
+                merged["billing_start_ts"] = safe_int(merged.get("billing_start_ts"), 0, minimum=0)
+            if "fee_currency" in merged:
+                merged["fee_currency"] = safe_str(merged.get("fee_currency"), 12).upper()
+            if "floating_unit_price_cap" in merged:
+                merged["floating_unit_price_cap"] = max(0.0, safe_float(merged.get("floating_unit_price_cap"), 0.0))
+            if "plan_presets" in merged:
+                merged["plan_presets"] = normalize_plan_presets(merged.get("plan_presets"))
+            if "plan_profile" in merged:
+                merged["plan_profile"] = safe_str(merged.get("plan_profile"), 32)
+            if isinstance(merged.get("quota_pool"), dict):
+                qp = merged["quota_pool"]
+                if "allowed_account_emails" in qp:
+                    qp["allowed_account_emails"] = normalize_email_patterns(qp.get("allowed_account_emails"))
+                if "quota_sync_allowed_emails" in qp:
+                    qp["quota_sync_allowed_emails"] = normalize_email_patterns(qp.get("quota_sync_allowed_emails"))
+                if "backfill_emails" in qp:
+                    qp["backfill_emails"] = normalize_email_patterns(qp.get("backfill_emails"))
+                if "backfill_since_ts" in qp:
+                    qp["backfill_since_ts"] = safe_int(qp.get("backfill_since_ts"), 0, minimum=0)
             uid_migrations = self._reconcile_member_renames(current, merged)
             tmp_path = self.config_path.with_suffix(".json.tmp")
             tmp_path.write_text(
@@ -322,7 +542,7 @@ class QuotaPoolStore:
         explicit_renames = {}
         if isinstance(raw_renames, dict):
             for k, v in raw_renames.items():
-                sk, sv = safe_str(k, 64), safe_str(v, 64)
+                sk, sv = normalize_user_id(k), normalize_user_id(v)
                 if sk and sv and sk.lower() != sv.lower():
                     explicit_renames[sk.lower()] = sv
 
@@ -330,13 +550,14 @@ class QuotaPoolStore:
         for m in merged.get("members") or []:
             if not isinstance(m, dict):
                 continue
-            uid = safe_str(m.get("user_id"), 64)
+            uid = normalize_user_id(m.get("user_id"))
             if not uid:
                 continue
             clean_m = {
                 "user_id": uid,
-                "display_name": safe_str(m.get("display_name") or uid, 64),
+                "display_name": safe_str(m.get("display_name") or uid, 128),
                 "exempt_fixed_seat": bool(m.get("exempt_fixed_seat", False)),
+                "seat_only": bool(m.get("seat_only", False)),
             }
             if m.get("auto_registered"):
                 clean_m["auto_registered"] = True
@@ -381,7 +602,7 @@ class QuotaPoolStore:
 
     def _auto_register_members(self, user_ids: list) -> None:
         """将新上报接入的成员 ID 自动登记到 server_config.json（保留已有成员不变）。"""
-        cands = [safe_str(u, 64) for u in (user_ids or []) if safe_str(u, 64)]
+        cands = [normalize_user_id(u) for u in (user_ids or []) if normalize_user_id(u)]
         if not cands:
             return
         with self._cfg_lock:
@@ -397,6 +618,7 @@ class QuotaPoolStore:
                             "user_id": uid,
                             "display_name": uid,
                             "exempt_fixed_seat": False,
+                            "seat_only": False,
                             "auto_registered": True,
                         }
                     )
@@ -418,6 +640,20 @@ class QuotaPoolStore:
         safe_cfg = copy.deepcopy(cfg)
         safe_cfg["group_token"] = ""
         safe_cfg["admin_password"] = ""
+        safe_cfg["fee_currency"] = safe_str(safe_cfg.get("fee_currency"), 12).upper()
+        safe_cfg["billing_start_ts"] = safe_int(safe_cfg.get("billing_start_ts"), 0, minimum=0)
+        safe_cfg["plan_profile"] = safe_str(safe_cfg.get("plan_profile"), 32)
+        safe_cfg["plan_presets"] = normalize_plan_presets(safe_cfg.get("plan_presets"))
+        st_cfg = normalize_shared_title_config(safe_cfg.get("shared_title_translate"))
+        safe_cfg["shared_title_translate"] = {
+            "enabled": bool(st_cfg["enabled"]),
+            "provider": st_cfg["provider"],
+            "api_base": st_cfg["api_base"],
+            "model": st_cfg["model"],
+            "api_key": "",
+            "has_api_key": bool(st_cfg["api_key"]),
+            "api_key_masked": mask_secret_key(st_cfg["api_key"]),
+        }
         members = list(safe_cfg.get("members") or [])
         existing_low = {safe_str(m.get("user_id"), 64).lower() for m in members if safe_str(m.get("user_id"), 64)}
         if self.db_path.exists():
@@ -431,21 +667,22 @@ class QuotaPoolStore:
                 uid = safe_str(r["user_id"], 64)
                 if uid and uid.lower() not in existing_low:
                     existing_low.add(uid.lower())
-                    members.append({"user_id": uid, "display_name": uid, "exempt_fixed_seat": False})
+                    members.append({"user_id": uid, "display_name": uid, "exempt_fixed_seat": False, "seat_only": False})
         for m in members:
             if isinstance(m, dict):
                 m.pop("auto_registered", None)
+                m["seat_only"] = bool(m.get("seat_only", False))
         safe_cfg["members"] = members
         return safe_cfg
 
     @staticmethod
     def _canonicalize_uid_from_cfg(raw_uid: str, cfg: dict) -> str:
-        u = safe_str(raw_uid, 64)
+        u = normalize_user_id(raw_uid)
         if not u:
             return ""
         low = u.lower()
         for m in cfg.get("members") or []:
-            m_uid = safe_str(m.get("user_id"), 64)
+            m_uid = normalize_user_id(m.get("user_id"))
             if m_uid and m_uid.lower() == low:
                 return m_uid
         return u
@@ -487,6 +724,9 @@ class QuotaPoolStore:
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_ue_month ON usage_events(month_str)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_ue_ts ON usage_events(ts)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_ue_user_month ON usage_events(user_id, month_str)")
+                ue_cols = {r[1] for r in conn.execute("PRAGMA table_info(usage_events)").fetchall()}
+                if "account_email" not in ue_cols:
+                    conn.execute("ALTER TABLE usage_events ADD COLUMN account_email TEXT NOT NULL DEFAULT ''")
 
                 conn.execute(
                     """
@@ -512,6 +752,8 @@ class QuotaPoolStore:
                     conn.execute("ALTER TABLE devices ADD COLUMN custom_name TEXT NOT NULL DEFAULT ''")
                 if "bound_user_id" not in cols:
                     conn.execute("ALTER TABLE devices ADD COLUMN bound_user_id TEXT NOT NULL DEFAULT ''")
+                if "account_email" not in cols:
+                    conn.execute("ALTER TABLE devices ADD COLUMN account_email TEXT NOT NULL DEFAULT ''")
 
                 conn.execute(
                     """
@@ -533,18 +775,149 @@ class QuotaPoolStore:
                     conn.execute("ALTER TABLE quota_anchors ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
                 if "device_id" not in qcols:
                     conn.execute("ALTER TABLE quota_anchors ADD COLUMN device_id TEXT NOT NULL DEFAULT ''")
+                if "reset_at_ts" not in qcols:
+                    conn.execute("ALTER TABLE quota_anchors ADD COLUMN reset_at_ts INTEGER NOT NULL DEFAULT 0")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_qa_win_ts ON quota_anchors(window_type, ts)")
                 conn.commit()
             finally:
                 conn.close()
+
+    def switch_plan_profile(self, profile_key: str) -> dict:
+        """一键切换套餐档位预设（如 ultra_5x ↔ ultra_20x），联动总账单、坑位费、Colab 金额与倍率。"""
+        key = safe_str(profile_key, 32).lower()
+        if not key:
+            raise ValueError("缺少目标档位 plan_profile（如 ultra_5x / ultra_20x）")
+        with self._cfg_lock:
+            cfg = self.load_config()
+            presets = normalize_plan_presets(cfg.get("plan_presets"))
+            if key not in presets:
+                raise ValueError(f"未知档位预设: {key}（可选：{', '.join(sorted(presets.keys()))}）")
+            p = presets[key]
+            prev_cur = safe_str(cfg.get("currency"), 12).upper()
+            target_cur = safe_str(p.get("currency") or "HKD", 12).upper()
+            cfg["plan_profile"] = key
+            cfg["plan_presets"] = presets
+            cfg["currency"] = target_cur
+            cfg["monthly_bill_amount"] = float(p["monthly_bill_amount"])
+            cfg["billing_mode"] = p.get("billing_mode") or "shares_residual"
+            cfg["fee_currency"] = safe_str(p.get("fee_currency") or "CNY", 12).upper()
+            cfg["fixed_seat_per_member"] = float(p["fixed_seat_per_member"])
+            cfg["floating_unit_price_cap"] = max(0.0, safe_float(p.get("floating_unit_price_cap"), 1.0))
+            if target_cur == "CNY":
+                cfg["exchange_rate_cny"] = 1.0
+            elif target_cur == "HKD" and (prev_cur != "HKD" or safe_float(cfg.get("exchange_rate_cny"), 0.0) <= 0.0):
+                fx_cur = safe_float(cfg.get("exchange_rate_cny"), 0.92)
+                if fx_cur <= 0.5 or fx_cur >= 1.5 or prev_cur != "HKD":
+                    cfg["exchange_rate_cny"] = 0.92
+
+            cb = dict(cfg.get("colab_buyout") or {})
+            cb["mode"] = "fixed"
+            cb["fixed_amount"] = float(p["colab_fixed_amount"])
+            cfg["colab_buyout"] = cb
+
+            qp = dict(cfg.get("quota_pool") or {})
+            qp["tier_name"] = p["tier_name"]
+            qp["tier_multiplier"] = float(p["tier_multiplier"])
+            cfg["quota_pool"] = qp
+
+            self.save_config(cfg)
+        return {
+            "ok": True,
+            "plan_profile": key,
+            "preset": p,
+            "config": self.get_admin_config(),
+        }
+
+    def reset_billing_and_quota(
+        self,
+        start_ts=None,
+        confirm_text: str = "",
+        reporter: str = "admin",
+        user_id: str = "",
+        device_id: str = "",
+        note: str = "",
+        prune_before: bool = True,
+    ) -> dict:
+        """全员用量与套餐额度重置：设定 billing_start_ts 起点，清理起点前试跑记录并重置 5h/周至 100%。"""
+        if str(confirm_text or "").strip() != "确认":
+            raise ValueError("重置失败：必须完整输入「确认」二字才能执行全量重置")
+        now = utc_now_ts()
+        eff_start = self._parse_reset_ts(start_ts, now) if (start_ts is not None and start_ts != "") else now
+        if eff_start <= 0:
+            raise ValueError("无效的起算时间 start_ts")
+
+        cfg = self.load_config()
+        tz = get_tz(cfg)
+        start_str = dt.datetime.fromtimestamp(eff_start, tz=tz).strftime("%Y-%m-%d %H:%M")
+
+        cfg["billing_start_ts"] = int(eff_start)
+        self.save_config(cfg)
+
+        deleted_events = 0
+        deleted_anchors = 0
+        with self._db_lock:
+            conn = self._connect()
+            try:
+                if prune_before:
+                    c1 = conn.execute("DELETE FROM usage_events WHERE ts < ?", (int(eff_start),))
+                    deleted_events = max(0, int(c1.rowcount or 0))
+                    c2 = conn.execute("DELETE FROM quota_anchors WHERE ts < ?", (int(eff_start),))
+                    deleted_anchors = max(0, int(c2.rowcount or 0))
+                    dev_ids = [r[0] for r in conn.execute("SELECT device_id FROM devices").fetchall()]
+                    for did in dev_ids:
+                        stat = conn.execute(
+                            "SELECT COUNT(*) AS cnt, COALESCE(MAX(ts), 0) AS max_ts FROM usage_events WHERE device_id=?",
+                            (did,),
+                        ).fetchone()
+                        conn.execute(
+                            "UPDATE devices SET total_events=?, last_event_ts=?, schema_warning='' WHERE device_id=?",
+                            (int(stat["cnt"] or 0), int(stat["max_ts"] or 0), did),
+                        )
+                reset_note = safe_str(note or f"新周期全量重置（起点 {start_str}）", 160)
+                for win_type in ("5h", "weekly"):
+                    conn.execute(
+                        """
+                        INSERT INTO quota_anchors (ts, window_type, reported_pct, source, reporter, user_id, device_id, note, reset_at_ts)
+                        VALUES (?,?,?,?,?,?,?,?,?)
+                        """,
+                        (
+                            int(eff_start),
+                            win_type,
+                            100.0,
+                            "manual_reset",
+                            safe_str(reporter or "admin", 64),
+                            safe_str(user_id, 64),
+                            safe_str(device_id, 64),
+                            reset_note,
+                            0,
+                        ),
+                    )
+                conn.commit()
+            finally:
+                conn.close()
+
+        return {
+            "ok": True,
+            "billing_start_ts": int(eff_start),
+            "billing_start_str": start_str,
+            "deleted_events": deleted_events,
+            "deleted_anchors": deleted_anchors,
+            "prune_before": bool(prune_before),
+        }
 
     def ingest_report(self, payload: dict) -> dict:
         """幂等入库批量上报事件、更新专属设备状态并可选记录水位快照。"""
         cfg = self.load_config()
         tz = get_tz(cfg)
         now = utc_now_ts()
+        billing_start_ts = safe_int(cfg.get("billing_start_ts"), 0, minimum=0)
 
-        top_user = safe_str(payload.get("user_id"), 64)
+        qcfg = cfg.get("quota_pool") or {}
+        allowlist = normalize_email_patterns(qcfg.get("allowed_account_emails"))
+        quota_sync_allow = normalize_email_patterns(qcfg.get("quota_sync_allowed_emails"))
+        top_user = normalize_user_id(payload.get("user_id"))
+        top_email = safe_str(payload.get("account_email"), 160).lower()
+        top_email_allowed = bool(top_email and (not allowlist or email_matches_allowlist(top_email, allowlist)))
         top_device_id = safe_str(payload.get("device_id"), 64)
         top_device_name = safe_str(payload.get("device_name"), 80)
         os_info = safe_str(payload.get("os_info"), 80)
@@ -574,10 +947,14 @@ class QuotaPoolStore:
                         (top_device_id,),
                     ).fetchone()
                     if drow:
-                        b_raw = safe_str(drow["bound_user_id"], 64)
+                        b_raw = normalize_user_id(drow["bound_user_id"])
                         if b_raw:
                             dev_assigned_uid = self._canonicalize_uid_from_cfg(b_raw, cfg)
-                eff_top_user = dev_assigned_uid or self._canonicalize_uid_from_cfg(top_user, cfg)
+                if top_email_allowed:
+                    # 邮箱唯一 ID 优先：命中白名单的登录邮箱覆盖设备绑定与客户端手填 ID
+                    eff_top_user = self._canonicalize_uid_from_cfg(top_email, cfg)
+                else:
+                    eff_top_user = dev_assigned_uid or self._canonicalize_uid_from_cfg(top_user, cfg)
 
                 for item in events:
                     if not isinstance(item, dict):
@@ -585,12 +962,18 @@ class QuotaPoolStore:
                         continue
                     ev_id = safe_str(item.get("event_id"), 128)
                     dev_id = safe_str(item.get("device_id") or top_device_id, 64)
-                    raw_ev_uid = safe_str(item.get("user_id") or top_user, 64)
-                    if dev_id and dev_id == top_device_id and eff_top_user:
+                    raw_ev_uid = normalize_user_id(item.get("user_id") or top_user)
+                    ev_email = safe_str(item.get("account_email") or top_email, 160).lower()
+                    if ev_email:
+                        if allowlist and not email_matches_allowlist(ev_email, allowlist):
+                            skipped += 1
+                            continue
+                        uid = self._canonicalize_uid_from_cfg(ev_email, cfg)
+                    elif dev_id and dev_id == top_device_id and eff_top_user:
                         uid = eff_top_user
                     elif dev_id:
                         dr = conn.execute("SELECT bound_user_id FROM devices WHERE device_id=?", (dev_id,)).fetchone()
-                        uid = self._canonicalize_uid_from_cfg(dr["bound_user_id"], cfg) if (dr and safe_str(dr["bound_user_id"], 64)) else self._canonicalize_uid_from_cfg(raw_ev_uid, cfg)
+                        uid = self._canonicalize_uid_from_cfg(dr["bound_user_id"], cfg) if (dr and normalize_user_id(dr["bound_user_id"])) else self._canonicalize_uid_from_cfg(raw_ev_uid, cfg)
                     else:
                         uid = self._canonicalize_uid_from_cfg(raw_ev_uid, cfg)
                     if not ev_id or not uid:
@@ -600,6 +983,9 @@ class QuotaPoolStore:
                     ts = safe_int(item.get("timestamp"), default=now, minimum=0)
                     if ts <= 0:
                         ts = now
+                    if billing_start_ts > 0 and ts < billing_start_ts:
+                        skipped += 1
+                        continue
                     month_str, date_str = ts_to_month_date(ts, tz)
                     model_raw = safe_str(item.get("model_name") or item.get("model_raw") or "unknown", 120)
                     model_enum = safe_int(item.get("model_enum"), 0)
@@ -620,13 +1006,13 @@ class QuotaPoolStore:
                         INSERT OR IGNORE INTO usage_events (
                             event_id, user_id, device_id, device_name, ts, month_str, date_str,
                             model_raw, model_enum, input_tokens, cached_tokens, thinking_tokens,
-                            output_tokens, parser_mode, created_ts
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            output_tokens, parser_mode, created_ts, account_email
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                         """,
                         (
                             ev_id, uid, dev_id, dev_name, ts, month_str, date_str,
                             model_raw, model_enum, in_tok, ca_tok, th_tok,
-                            out_tok, ev_parser, now,
+                            out_tok, ev_parser, now, ev_email,
                         ),
                     )
                     if cur.rowcount == 1:
@@ -646,12 +1032,14 @@ class QuotaPoolStore:
                     ).fetchone()
                     prev_ev_ts = prev["last_event_ts"] if prev else 0
                     prev_total = prev["total_events"] if prev else 0
+                    dev_acct_email = top_email if top_email_allowed else ""
                     conn.execute(
                         """
                         INSERT INTO devices (
                             device_id, user_id, device_name, os_info, client_version,
-                            parser_mode, schema_warning, last_seen_ts, last_event_ts, total_events
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                            parser_mode, schema_warning, last_seen_ts, last_event_ts, total_events,
+                            account_email
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
                         ON CONFLICT(device_id) DO UPDATE SET
                             user_id=excluded.user_id,
                             device_name=CASE WHEN excluded.device_name<>'' THEN excluded.device_name ELSE devices.device_name END,
@@ -661,7 +1049,8 @@ class QuotaPoolStore:
                             schema_warning=excluded.schema_warning,
                             last_seen_ts=excluded.last_seen_ts,
                             last_event_ts=MAX(devices.last_event_ts, excluded.last_event_ts),
-                            total_events=excluded.total_events
+                            total_events=excluded.total_events,
+                            account_email=CASE WHEN excluded.account_email<>'' THEN excluded.account_email ELSE devices.account_email END
                         """,
                         (
                             top_device_id,
@@ -674,12 +1063,15 @@ class QuotaPoolStore:
                             now,
                             max(prev_ev_ts, max_event_ts),
                             prev_total + inserted,
+                            dev_acct_email,
                         ),
                     )
 
-                # 可选：接收客户端上报的官方水位快照（若有）
+                # 可选：接收客户端上报的官方水位快照（若有，且受 quota_sync_allowed_emails 约束）
                 quota_snap = payload.get("quota_remaining_pct")
-                if isinstance(quota_snap, dict):
+                snap_identity = top_email or eff_top_user
+                snap_allowed = (not quota_sync_allow) or bool(snap_identity and email_matches_allowlist(snap_identity, quota_sync_allow))
+                if isinstance(quota_snap, dict) and snap_allowed:
                     for key, win_type in (("5h", "5h"), ("five_hour", "5h"), ("weekly", "weekly")):
                         if key in quota_snap and quota_snap[key] is not None:
                             pct = safe_float(quota_snap[key], -1.0)
@@ -713,11 +1105,94 @@ class QuotaPoolStore:
             "duplicated": duplicated,
             "skipped": skipped,
             "server_ts": now,
+            "billing_start_ts": billing_start_ts,
             "assigned_user_id": eff_top_user,
+            "allowed_account_emails": allowlist,
+            "quota_sync_allowed_emails": quota_sync_allow,
+            "backfill_since_ts": safe_int(qcfg.get("backfill_since_ts"), 0, minimum=0),
+            "backfill_emails": normalize_email_patterns(qcfg.get("backfill_emails")),
+            "shared_title_translate": self.get_shared_title_translate_public(cfg),
             "latest_client_version": latest_ver,
             "latest_client_sha256": client_meta["sha256"],
             "plugin_bundle_available": bool(plugin_meta.get("available")),
         }
+
+    def get_shared_title_translate_public(self, cfg: dict = None) -> dict:
+        c = cfg if isinstance(cfg, dict) else self.load_config()
+        st = normalize_shared_title_config(c.get("shared_title_translate"))
+        return {
+            "available": bool(st["enabled"] and st["api_key"]),
+            "provider": st["provider"],
+            "model": st["model"],
+        }
+
+    def translate_shared_title(
+        self,
+        en_title: str = "",
+        user_prompt: str = "",
+        summary: str = "",
+        model_override: str = "",
+        timeout: int = 20,
+    ) -> dict:
+        cfg = self.load_config()
+        st = normalize_shared_title_config(cfg.get("shared_title_translate"))
+        if not st["enabled"] or not st["api_key"]:
+            raise PermissionError("车队暂未开启共享标题翻译服务")
+
+        context_parts = []
+        et = safe_str(en_title, 200)
+        up = safe_str(user_prompt, 320)
+        sm = safe_str(summary, 320)
+        if et:
+            context_parts.append(f"英文参考：{et}")
+        primary = up or sm
+        if primary:
+            context_parts.append(f"用户首句：{primary[:280]}")
+        elif sm:
+            context_parts.append(f"对话摘要：{sm[:280]}")
+        if not context_parts:
+            raise ValueError("缺少可用于翻译的标题或首句上下文")
+
+        model = safe_str(model_override, 128) or st["model"]
+        user_msg = "\n".join(context_parts) + "\n输出："
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": TITLE_SYSTEM_PROMPT},
+                {"role": "user", "content": user_msg},
+            ],
+            "temperature": 0.15,
+            "max_tokens": 48,
+            "enable_thinking": False,
+        }
+        req = urllib.request.Request(
+            f"{st['api_base']}/chat/completions",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {st['api_key']}",
+                "Content-Type": "application/json",
+                "User-Agent": f"ag-quota-pool-server/{SERVER_VERSION}",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", errors="replace").strip()[:200]
+            except Exception:
+                pass
+            raise RuntimeError(f"共享翻译上游 HTTP {exc.code}: {detail or exc.reason}") from exc
+        except Exception as exc:
+            raise RuntimeError(f"共享翻译上游请求失败: {exc}") from exc
+
+        content = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        cleaned = clean_translated_title(content)
+        if not cleaned or not TITLE_CJK_RE.search(cleaned):
+            raise RuntimeError(f"共享翻译未返回有效中文标题: {content!r}")
+        return {"ok": True, "title": cleaned, "model": model}
 
     def rename_device(self, device_id: str, new_name: str, user_id: str = "") -> dict:
         """为指定设备设置自定义名称（持久化在 custom_name 列，不被旧心跳覆盖）。"""
@@ -777,7 +1252,7 @@ class QuotaPoolStore:
                 canonical_uid = safe_str(target_member.get("user_id"), 64)
             else:
                 canonical_uid = uid
-                members.append({"user_id": uid, "display_name": dname, "exempt_fixed_seat": False})
+                members.append({"user_id": uid, "display_name": dname, "exempt_fixed_seat": False, "seat_only": False})
             cfg["members"] = members
             self.save_config(cfg)
         return {"ok": True, "user_id": canonical_uid, "display_name": dname}
@@ -807,6 +1282,7 @@ class QuotaPoolStore:
                 "user_id": uid,
                 "display_name": safe_str(m.get("display_name") or uid, 64),
                 "exempt_fixed_seat": bool(m.get("exempt_fixed_seat", False)),
+                "seat_only": bool(m.get("seat_only", False)),
                 "aliases": raw_aliases,
                 "unlisted": False,
             }
@@ -829,15 +1305,21 @@ class QuotaPoolStore:
         }
         dev_bound_map = {}
         for d in device_rows:
-            b_raw = safe_str(d["bound_user_id"], 64)
+            b_raw = normalize_user_id(d["bound_user_id"])
             if b_raw:
                 dev_bound_map[d["device_id"]] = alias_map.get(b_raw.lower(), b_raw)
 
         def resolve_uid(raw_uid: str, raw_did: str = "") -> str:
+            u = normalize_user_id(raw_uid)
+            if u and "@" in u:
+                low = u.lower()
+                if low in alias_map:
+                    return alias_map[low]
+                alias_map[low] = low
+                return low
             did = safe_str(raw_did, 64)
             if did and did in dev_bound_map:
                 return dev_bound_map[did]
-            u = safe_str(raw_uid, 64)
             if not u:
                 return ""
             low = u.lower()
@@ -933,7 +1415,7 @@ class QuotaPoolStore:
                 dst_canon = safe_str(dst_entry.get("user_id"), 64)
             else:
                 dst_canon = dst_raw
-                dst_entry = {"user_id": dst_canon, "display_name": dst_canon, "exempt_fixed_seat": False}
+                dst_entry = {"user_id": dst_canon, "display_name": dst_canon, "exempt_fixed_seat": False, "seat_only": False}
 
             src_canon = safe_str(members[src_idx].get("user_id"), 64) if src_idx >= 0 else src_raw
             if src_canon.lower() == dst_canon.lower():
@@ -977,6 +1459,30 @@ class QuotaPoolStore:
             "target_user_id": dst_canon,
         }
 
+    @staticmethod
+    def _parse_reset_ts(val, now_ts: int) -> int:
+        if val is None or val == "":
+            return 0
+        ts = 0
+        if isinstance(val, (int, float)):
+            ts = int(val)
+        else:
+            s = str(val).strip()
+            if not s:
+                return 0
+            if s.isdigit():
+                ts = int(s)
+            else:
+                try:
+                    if s.endswith("Z"):
+                        s = s[:-1] + "+00:00"
+                    ts = int(dt.datetime.fromisoformat(s).timestamp())
+                except Exception:
+                    return 0
+        if ts <= 0 or ts > int(now_ts) + 30 * 86400:
+            return 0
+        return ts
+
     def record_quota_calibration(
         self,
         pct_5h=None,
@@ -987,9 +1493,15 @@ class QuotaPoolStore:
         note: str = "",
         source: str = "manual_calibrate",
         ts: int = None,
+        reset_at_5h=None,
+        reset_at_weekly=None,
     ) -> dict:
         now = utc_now_ts() if ts is None else int(ts)
         recorded = []
+        reset_map = {
+            "5h": self._parse_reset_ts(reset_at_5h, now),
+            "weekly": self._parse_reset_ts(reset_at_weekly, now),
+        }
         with self._db_lock:
             conn = self._connect()
             try:
@@ -999,10 +1511,11 @@ class QuotaPoolStore:
                     pct = safe_float(raw_val, -1.0)
                     if not (0.0 <= pct <= 100.0):
                         raise ValueError(f"{win_type} 百分比必须在 0~100 之间")
+                    rts = reset_map.get(win_type, 0)
                     conn.execute(
                         """
-                        INSERT INTO quota_anchors (ts, window_type, reported_pct, source, reporter, user_id, device_id, note)
-                        VALUES (?,?,?,?,?,?,?,?)
+                        INSERT INTO quota_anchors (ts, window_type, reported_pct, source, reporter, user_id, device_id, note, reset_at_ts)
+                        VALUES (?,?,?,?,?,?,?,?,?)
                         """,
                         (
                             now,
@@ -1013,9 +1526,13 @@ class QuotaPoolStore:
                             safe_str(user_id, 64),
                             safe_str(device_id, 64),
                             safe_str(note, 160),
+                            rts,
                         ),
                     )
-                    recorded.append({"window_type": win_type, "reported_pct": round(pct, 2)})
+                    item = {"window_type": win_type, "reported_pct": round(pct, 2)}
+                    if rts > 0:
+                        item["reset_at_ts"] = rts
+                    recorded.append(item)
                 if not recorded:
                     raise ValueError("至少需要提供 5 小时或周剩余百分比之一")
                 conn.commit()
@@ -1112,7 +1629,7 @@ class QuotaPoolStore:
         win_alerts = []
         anchors = conn.execute(
             """
-            SELECT id, ts, reported_pct, source, reporter, user_id, device_id, note
+            SELECT id, ts, reported_pct, source, reporter, user_id, device_id, note, COALESCE(reset_at_ts, 0) AS reset_at_ts
             FROM quota_anchors
             WHERE window_type=? AND ts <= ?
             ORDER BY ts DESC, id DESC
@@ -1153,10 +1670,33 @@ class QuotaPoolStore:
         ).fetchone()
         if reset_row:
             last_reset_ts = int(reset_row["ts"])
+        billing_start_ts = safe_int(cfg.get("billing_start_ts"), 0, minimum=0)
+        if billing_start_ts > last_reset_ts and billing_start_ts <= now:
+            last_reset_ts = billing_start_ts
         prev_cycle_end = last_reset_ts
 
-        if latest_billable_ts > 0 and latest_billable_ts >= last_reset_ts:
-            lookback_start = max(last_reset_ts, now - lookback_days * 86400)
+        # 若校准锚点携带官方真实重置时间（如 mgy 返回的 Google reset_time），优先对齐官方周期边界
+        official_anchor = next(
+            (
+                a for a in anchors
+                if a["source"] != "manual_reset"
+                and int(a["ts"]) >= last_reset_ts
+                and int(a["reset_at_ts"] or 0) > 0
+            ),
+            None,
+        )
+        official_reset_ts = int(official_anchor["reset_at_ts"] or 0) if official_anchor is not None else 0
+        official_active = (
+            official_anchor is not None
+            and now < official_reset_ts <= (now + wsec + 3600)
+            and float(official_anchor["reported_pct"]) < 100.0
+        )
+
+        if official_active:
+            cycle_end = official_reset_ts
+            cycle_start = max(last_reset_ts, official_reset_ts - wsec)
+            cycle_active = True
+            prev_cycle_end = max(prev_cycle_end, cycle_start)
             for ev in conn.execute(
                 """
                 SELECT ts, user_id, device_id, model_raw, model_enum, input_tokens, cached_tokens, output_tokens
@@ -1164,34 +1704,58 @@ class QuotaPoolStore:
                 WHERE ts >= ? AND ts <= ?
                 ORDER BY ts ASC, rowid ASC
                 """,
-                (int(lookback_start), int(now)),
+                (int(cycle_start), int(now)),
             ):
-                ev_ts = int(ev["ts"])
                 rule_ev = resolve_model_pricing(ev["model_raw"], ev["model_enum"], cfg)
                 usd_ev = compute_event_usd(ev["input_tokens"], ev["cached_tokens"], ev["output_tokens"], rule_ev)
                 if usd_ev <= 0:
                     continue
                 u_ev = resolve_uid(ev["user_id"], ev["device_id"])
-                if cycle_start == 0 or ev_ts >= cycle_end:
+                cycle_usd += usd_ev
+                member_usd[u_ev] = member_usd.get(u_ev, 0.0) + usd_ev
+        else:
+            event_floor = last_reset_ts
+            if official_reset_ts > last_reset_ts and official_reset_ts <= now:
+                event_floor = max(event_floor, official_reset_ts)
+                prev_cycle_end = max(prev_cycle_end, official_reset_ts)
+
+            if latest_billable_ts > 0 and latest_billable_ts >= event_floor:
+                lookback_start = max(event_floor, now - lookback_days * 86400)
+                for ev in conn.execute(
+                    """
+                    SELECT ts, user_id, device_id, model_raw, model_enum, input_tokens, cached_tokens, output_tokens
+                    FROM usage_events
+                    WHERE ts >= ? AND ts <= ?
+                    ORDER BY ts ASC, rowid ASC
+                    """,
+                    (int(lookback_start), int(now)),
+                ):
+                    ev_ts = int(ev["ts"])
+                    rule_ev = resolve_model_pricing(ev["model_raw"], ev["model_enum"], cfg)
+                    usd_ev = compute_event_usd(ev["input_tokens"], ev["cached_tokens"], ev["output_tokens"], rule_ev)
+                    if usd_ev <= 0:
+                        continue
+                    u_ev = resolve_uid(ev["user_id"], ev["device_id"])
+                    if cycle_start == 0 or ev_ts >= cycle_end:
+                        if cycle_end > 0:
+                            prev_cycle_end = max(prev_cycle_end, cycle_end)
+                        cycle_start = ev_ts
+                        cycle_end = ev_ts + wsec
+                        cycle_usd = usd_ev
+                        member_usd = {u_ev: usd_ev}
+                    else:
+                        cycle_usd += usd_ev
+                        member_usd[u_ev] = member_usd.get(u_ev, 0.0) + usd_ev
+
+                if cycle_start > 0 and now < cycle_end:
+                    cycle_active = True
+                else:
                     if cycle_end > 0:
                         prev_cycle_end = max(prev_cycle_end, cycle_end)
-                    cycle_start = ev_ts
-                    cycle_end = ev_ts + wsec
-                    cycle_usd = usd_ev
-                    member_usd = {u_ev: usd_ev}
-                else:
-                    cycle_usd += usd_ev
-                    member_usd[u_ev] = member_usd.get(u_ev, 0.0) + usd_ev
-
-            if cycle_start > 0 and now < cycle_end:
-                cycle_active = True
-            else:
-                if cycle_end > 0:
-                    prev_cycle_end = max(prev_cycle_end, cycle_end)
-                cycle_start = 0
-                cycle_end = 0
-                cycle_usd = 0.0
-                member_usd = {}
+                    cycle_start = 0
+                    cycle_end = 0
+                    cycle_usd = 0.0
+                    member_usd = {}
 
         effective_cap = cfg_cap_usd
         cap_source = "config"
@@ -1486,8 +2050,59 @@ class QuotaPoolStore:
         last_update_ts = conn.execute("SELECT MAX(ts) FROM usage_events").fetchone()[0] or 0
         last_anchor_ts = conn.execute("SELECT MAX(ts) FROM quota_anchors").fetchone()[0] or 0
 
+        # 5h 临近刷新清仓 + 夜间闲时错峰智能提示
+        off_peak_start = safe_int(qcfg.get("off_peak_start_hour"), 1, minimum=0) % 24
+        off_peak_end = safe_int(qcfg.get("off_peak_end_hour"), 8, minimum=0) % 24
+        clearance_min = max(5, safe_int(qcfg.get("clearance_before_reset_min"), 60, minimum=1))
+        clearance_rem_pct = max(5.0, min(95.0, safe_float(qcfg.get("clearance_min_remaining_pct"), 35.0)))
+        local_hour = dt.datetime.fromtimestamp(int(now), tz=tz).hour
+        if off_peak_start < off_peak_end:
+            is_off_peak = off_peak_start <= local_hour < off_peak_end
+        elif off_peak_start > off_peak_end:
+            is_off_peak = (local_hour >= off_peak_start) or (local_hour < off_peak_end)
+        else:
+            is_off_peak = False
+
+        fh_win = windows["5h"]
+        fh_rem_pct = float(fh_win.get("remaining_pct", 100.0))
+        fh_refresh_sec = int(fh_win.get("refresh_in_sec", 0))
+        is_clearance = bool(
+            fh_win.get("cycle_active")
+            and 0 < fh_refresh_sec <= clearance_min * 60
+            and fh_rem_pct >= clearance_rem_pct
+        )
+        if is_clearance:
+            rem_min = max(1, (fh_refresh_sec + 59) // 60)
+            smart_hint = {
+                "mode": "clearance",
+                "relaxed_50": True,
+                "title": "🔥 临近刷新 · 放开清仓",
+                "message": (
+                    f"距 5h 刷新仅剩 {rem_min} 分钟且余量仍有 {fh_rem_pct:.1f}%，过期作废，"
+                    f"在岗成员可放心多用（暂不卡 {warn_5h_pct:.0f}% 常规线，仍建议守住 {limit_5h_pct:.0f}% 红线）。"
+                ),
+            }
+        elif is_off_peak and fh_rem_pct >= 25.0:
+            smart_hint = {
+                "mode": "off_peak",
+                "relaxed_50": True,
+                "title": f"🌙 夜间错峰 ({off_peak_start:02d}:00–{off_peak_end:02d}:00)",
+                "message": (
+                    f"当前为夜间闲时错峰时段且 5h 余量充裕（{fh_rem_pct:.1f}%），"
+                    f"可适当放宽 {warn_5h_pct:.0f}% 常规线（仍建议不超过 {limit_5h_pct:.0f}% 红线）。"
+                ),
+            }
+        else:
+            smart_hint = {
+                "mode": "normal",
+                "relaxed_50": False,
+                "title": "",
+                "message": "",
+            }
+        fh_win["smart_hint"] = smart_hint
+
         # 单人 5 小时滚动消耗防撞墙统计（跟随当前 5h 触发周期，过期自动归零；50% 常规线 / 75% 报备红线）
-        fh_cap = max(0.01, float(windows["5h"]["pool_capacity_usd"]))
+        fh_cap = max(0.01, float(fh_win["pool_capacity_usd"]))
         member_5h_usd = member_cycle_maps.get("5h") or {}
 
         member_5h_usage = {}
@@ -1507,17 +2122,31 @@ class QuotaPoolStore:
                     }
                 )
             elif pct5 >= warn_5h_pct:
-                st5 = "warn"
-                alerts.append(
-                    {
-                        "severity": "warning",
-                        "code": f"member_5h_warn_{uid}",
-                        "message": (
-                            f"成员 {dname} 近 5h 已占用 5h 池额度的 {pct5:.1f}%"
-                            f"（超过 {warn_5h_pct:.0f}% 常规线），如需继续请在群内报备（可放宽至 {limit_5h_pct:.0f}%）。"
-                        ),
-                    }
-                )
+                if smart_hint["relaxed_50"]:
+                    st5 = "relaxed"
+                    scene_lbl = "临近刷新清仓窗口" if smart_hint["mode"] == "clearance" else "夜间闲时错峰时段"
+                    alerts.append(
+                        {
+                            "severity": "info",
+                            "code": f"member_5h_relaxed_{uid}",
+                            "message": (
+                                f"成员 {dname} 近 5h 已占用 {pct5:.1f}%（当前为{scene_lbl}，可放宽 {warn_5h_pct:.0f}% 常规线，"
+                                f"注意别超过 {limit_5h_pct:.0f}% 红线即可）。"
+                            ),
+                        }
+                    )
+                else:
+                    st5 = "warn"
+                    alerts.append(
+                        {
+                            "severity": "warning",
+                            "code": f"member_5h_warn_{uid}",
+                            "message": (
+                                f"成员 {dname} 近 5h 已占用 5h 池额度的 {pct5:.1f}%"
+                                f"（超过 {warn_5h_pct:.0f}% 常规线），如需继续请在群内报备（可放宽至 {limit_5h_pct:.0f}%）。"
+                            ),
+                        }
+                    )
             else:
                 st5 = "ok"
             member_5h_usage[uid] = {
@@ -1531,8 +2160,14 @@ class QuotaPoolStore:
             "tier_multiplier": mult,
             "allow_member_calibrate": bool(qcfg.get("allow_member_calibrate", True)),
             "lock_capacity_to_admin": lock_cap_admin,
+            "allowed_account_emails": normalize_email_patterns(qcfg.get("allowed_account_emails")),
+            "quota_sync_allowed_emails": normalize_email_patterns(qcfg.get("quota_sync_allowed_emails")),
             "member_5h_warn_pct": warn_5h_pct,
             "member_5h_limit_pct": limit_5h_pct,
+            "off_peak_start_hour": off_peak_start,
+            "off_peak_end_hour": off_peak_end,
+            "clearance_before_reset_min": clearance_min,
+            "clearance_min_remaining_pct": clearance_rem_pct,
             "member_5h_usage": member_5h_usage,
             "overall_light": overall_light,
             "last_updated_ts": max(last_update_ts, last_anchor_ts),
@@ -1548,10 +2183,18 @@ class QuotaPoolStore:
         if not re.match(r"^\d{4}-\d{2}$", target_month):
             target_month = current_month_str(cfg)
 
-        currency = safe_str(cfg.get("currency") or "USD", 12)
+        currency = safe_str(cfg.get("currency") or "USD", 12).upper()
         monthly_bill = max(0.0, safe_float(cfg.get("monthly_bill_amount"), 199.99))
         fx_cny = max(0.0001, safe_float(cfg.get("exchange_rate_cny"), 7.25))
         cur_month = current_month_str(cfg)
+        tz = get_tz(cfg)
+        billing_start_ts = safe_int(cfg.get("billing_start_ts"), 0, minimum=0)
+        billing_start_month = ts_to_month_date(billing_start_ts, tz)[0] if billing_start_ts > 0 else ""
+        billing_start_str = (
+            dt.datetime.fromtimestamp(billing_start_ts, tz=tz).strftime("%Y-%m-%d %H:%M")
+            if billing_start_ts > 0
+            else ""
+        )
 
         with self._db_lock:
             conn = self._connect()
@@ -1564,17 +2207,30 @@ class QuotaPoolStore:
                 dev_bound_map = id_ctx["dev_bound_map"]
                 resolve_uid = id_ctx["resolve_uid"]
 
-                month_rows = conn.execute(
-                    """
-                    SELECT event_id, user_id, device_id, device_name, ts, date_str,
-                           model_raw, model_enum, input_tokens, cached_tokens,
-                           thinking_tokens, output_tokens, parser_mode
-                    FROM usage_events
-                    WHERE month_str=?
-                    ORDER BY ts ASC
-                    """,
-                    (target_month,),
-                ).fetchall()
+                if billing_start_ts > 0 and target_month == billing_start_month:
+                    month_rows = conn.execute(
+                        """
+                        SELECT event_id, user_id, device_id, device_name, ts, date_str,
+                               model_raw, model_enum, input_tokens, cached_tokens,
+                               thinking_tokens, output_tokens, parser_mode
+                        FROM usage_events
+                        WHERE month_str=? AND ts >= ?
+                        ORDER BY ts ASC
+                        """,
+                        (target_month, billing_start_ts),
+                    ).fetchall()
+                else:
+                    month_rows = conn.execute(
+                        """
+                        SELECT event_id, user_id, device_id, device_name, ts, date_str,
+                               model_raw, model_enum, input_tokens, cached_tokens,
+                               thinking_tokens, output_tokens, parser_mode
+                        FROM usage_events
+                        WHERE month_str=?
+                        ORDER BY ts ASC
+                        """,
+                        (target_month,),
+                    ).fetchall()
 
                 available_months = [
                     r[0]
@@ -1603,6 +2259,16 @@ class QuotaPoolStore:
                     LIMIT 16
                     """
                 ).fetchall()
+                weekly_reset_row = conn.execute(
+                    """
+                    SELECT id, ts, window_type, reported_pct, source, reporter, user_id, device_id, note
+                    FROM quota_anchors
+                    WHERE window_type='weekly' AND source='manual_reset' AND ts <= ?
+                    ORDER BY ts DESC, id DESC
+                    LIMIT 1
+                    """,
+                    (now_ts,),
+                ).fetchone()
             finally:
                 conn.close()
 
@@ -1649,6 +2315,27 @@ class QuotaPoolStore:
 
         last_calibration = next((e for e in grouped_anchor_events if e["action"] == "calibrate"), None)
         last_reset = next((e for e in grouped_anchor_events if e["action"] == "reset"), None)
+        last_weekly_reset = next(
+            (e for e in grouped_anchor_events if e["action"] == "reset" and "weekly" in (e.get("windows") or {})),
+            None,
+        )
+        if last_weekly_reset is None and weekly_reset_row is not None:
+            wr_uid = resolve_uid(weekly_reset_row["user_id"], weekly_reset_row["device_id"])
+            wr_actor = self._resolve_actor_label(
+                wr_uid, weekly_reset_row["device_id"], weekly_reset_row["reporter"], member_meta, dev_name_map
+            )
+            last_weekly_reset = {
+                "action": "reset",
+                "source": weekly_reset_row["source"],
+                "ts": int(weekly_reset_row["ts"]),
+                "user_id": wr_actor["user_id"],
+                "display_name": wr_actor["display_name"],
+                "device_id": wr_actor["device_id"],
+                "device_name": wr_actor["device_name"],
+                "label": wr_actor["label"],
+                "windows": {"weekly": float(weekly_reset_row["reported_pct"])},
+                "note": weekly_reset_row["note"] or "",
+            }
 
         recent_logs = []
         for e in grouped_anchor_events[:8]:
@@ -1682,6 +2369,7 @@ class QuotaPoolStore:
             "last_sync": last_sync,
             "last_calibration": last_calibration,
             "last_reset": last_reset,
+            "last_weekly_reset": last_weekly_reset,
             "recent_logs": recent_logs[:10],
         }
 
@@ -1699,6 +2387,7 @@ class QuotaPoolStore:
                     "user_id": uid,
                     "display_name": uid,
                     "exempt_fixed_seat": False,
+                    "seat_only": False,
                     "aliases": [],
                     "unlisted": True,
                 }
@@ -1808,20 +2497,27 @@ class QuotaPoolStore:
                 ds["total_tokens"] += tot_t
                 ds["api_usd"] += usd
 
-        # ===== 分账算法（支持比例切分 ratio 与 27份固定扣减剩余池 shares_residual） =====
+        # ===== 分账算法（支持比例切分 ratio 与 固定坑位+Colab剥离+按量池 shares_residual） =====
+        # 当 fee_currency == "CNY" 时，总账单按汇率折算为 CNY 后再扣除人民币固定坑位费与 Colab 买断费，避免外币汇率重复折算。
         billing_mode = safe_str(cfg.get("billing_mode") or "ratio", 32).lower()
         if billing_mode not in ("ratio", "shares_residual"):
             billing_mode = "ratio"
+
+        fee_currency_cfg = safe_str(cfg.get("fee_currency"), 12).upper()
+        fee_in_cny = (fee_currency_cfg == "CNY") or (currency == "CNY")
+        fee_currency = "CNY" if fee_in_cny else currency
+        monthly_bill_cny = monthly_bill * fx_cny
+        bill_basis = monthly_bill_cny if fee_in_cny else monthly_bill
 
         colab_cfg = cfg.get("colab_buyout") or {}
         colab_owner_raw = safe_str(colab_cfg.get("owner_user_id") or (member_order[0] if member_order else "owner"), 64)
         colab_owner = resolve_uid(colab_owner_raw) if colab_owner_raw else ""
         colab_mode = safe_str(colab_cfg.get("mode") or "percent", 16).lower()
         if colab_mode == "fixed":
-            colab_fee_total = min(monthly_bill, max(0.0, safe_float(colab_cfg.get("fixed_amount"), 0.0)))
+            colab_fee_total = min(bill_basis, max(0.0, safe_float(colab_cfg.get("fixed_amount"), 0.0)))
         else:
             colab_pct = max(0.0, min(100.0, safe_float(colab_cfg.get("percent"), 22.5)))
-            colab_fee_total = monthly_bill * colab_pct / 100.0
+            colab_fee_total = bill_basis * colab_pct / 100.0
 
         cloud_claims_by_user = {}
         cloud_claims_total = 0.0
@@ -1836,11 +2532,11 @@ class QuotaPoolStore:
         if colab_fee_total > 0 and colab_owner:
             ensure_member(colab_owner)
 
-        if colab_fee_total + cloud_claims_total > monthly_bill:
+        if colab_fee_total + cloud_claims_total > bill_basis:
             # 防配置越界导致公共净月费为负
             public_net_bill = 0.0
         else:
-            public_net_bill = monthly_bill - colab_fee_total - cloud_claims_total
+            public_net_bill = bill_basis - colab_fee_total - cloud_claims_total
 
         seat_members = [u for u in member_order if not member_meta[u]["exempt_fixed_seat"]]
         if not seat_members and member_order:
@@ -1878,7 +2574,68 @@ class QuotaPoolStore:
             per_seat_fee = (fixed_pool_amount / len(seat_members)) if seat_members else 0.0
 
         total_api_usd = sum(member_stats[u]["api_usd"] for u in member_order)
-        floating_fallback_equal = total_api_usd <= 0.0
+        active_pool_members = [u for u in member_order if not member_meta[u].get("seat_only", False)]
+        if not active_pool_members and member_order:
+            active_pool_members = list(member_order)
+        seat_only_count = sum(1 for u in member_order if member_meta[u].get("seat_only", False))
+
+        # 封顶单价 + 剩余池均摊（默认 0.0 兼容旧配置；v2.0 档位预设与生产配置默认为 1.0 CNY/$1）
+        # 冷清月（total_api_usd * cap < floating_pool）：按量部分 = 个人 USD * cap，未吃满的残差由非仅坑位成员均摊
+        # 活跃月（total_api_usd * cap >= floating_pool）：残差 = 0，无缝切回纯按量比例，用越多实际单价越低
+        floating_unit_price_cap = max(0.0, safe_float(cfg.get("floating_unit_price_cap"), 0.0))
+        if billing_mode != "shares_residual":
+            floating_unit_price_cap = 0.0
+
+        floating_cap_triggered = False
+        floating_fallback_equal = False
+        if floating_pool_amount <= 0.0:
+            floating_usage_total = 0.0
+            floating_residual_pool = 0.0
+            effective_unit_price = 0.0
+            floating_full_load_usd = 0.0
+            floating_activation_pct = 100.0
+            floating_usd_to_full_load = 0.0
+        elif floating_unit_price_cap > 0.0:
+            floating_full_load_usd = floating_pool_amount / floating_unit_price_cap
+            capped_usage_total = total_api_usd * floating_unit_price_cap
+            if capped_usage_total < floating_pool_amount:
+                floating_cap_triggered = True
+                floating_usage_total = capped_usage_total
+                floating_residual_pool = floating_pool_amount - floating_usage_total
+                effective_unit_price = floating_unit_price_cap
+                floating_activation_pct = (floating_usage_total / floating_pool_amount) * 100.0
+                floating_usd_to_full_load = max(0.0, floating_full_load_usd - total_api_usd)
+                floating_fallback_equal = total_api_usd <= 0.0
+            else:
+                floating_cap_triggered = False
+                floating_usage_total = floating_pool_amount
+                floating_residual_pool = 0.0
+                effective_unit_price = (floating_pool_amount / total_api_usd) if total_api_usd > 0 else 0.0
+                floating_activation_pct = 100.0
+                floating_usd_to_full_load = 0.0
+        else:
+            floating_full_load_usd = 0.0
+            if total_api_usd <= 0.0:
+                floating_fallback_equal = True
+                floating_usage_total = 0.0
+                floating_residual_pool = floating_pool_amount
+                effective_unit_price = 0.0
+                floating_activation_pct = 0.0
+                floating_usd_to_full_load = 0.0
+            else:
+                floating_usage_total = floating_pool_amount
+                floating_residual_pool = 0.0
+                effective_unit_price = floating_pool_amount / total_api_usd
+                floating_activation_pct = 100.0
+                floating_usd_to_full_load = 0.0
+
+        # 换算官方 API 折扣（1 USD 官方 API 约合 ¥7.25 CNY）
+        usd_ref_in_fee_cur = (fx_cny if currency == "USD" else 7.25) if fee_in_cny else 1.0
+        official_discount_fold = (
+            round((effective_unit_price / usd_ref_in_fee_cur) * 10.0, 2)
+            if (effective_unit_price > 0 and usd_ref_in_fee_cur > 0)
+            else 0.0
+        )
         m5h_map = quota_obj.get("member_5h_usage") or {}
 
         # 先组装设备列表（保持各设备独立统计，同时归属到合并后的成员）
@@ -1902,7 +2659,7 @@ class QuotaPoolStore:
             eff_uid = resolve_uid(d["user_id"], d["device_id"])
             bound_uid = dev_bound_map.get(d["device_id"], "")
             eff_dname = member_meta.get(eff_uid, {}).get("display_name", eff_uid)
-            if d["schema_warning"] or d["parser_mode"] == "transcript_fallback":
+            if d["parser_mode"] == "transcript_fallback":
                 alerts.append(
                     {
                         "severity": "warning",
@@ -1911,6 +2668,14 @@ class QuotaPoolStore:
                             f"设备 {shown_name} ({d['device_id']}) 已触发降级解析 "
                             f"[{d['parser_mode']}]：{d['schema_warning'] or '可能因 Antigravity 升级改动了本地库结构，请留意更新客户端'}"
                         ),
+                    }
+                )
+            elif d["schema_warning"]:
+                alerts.append(
+                    {
+                        "severity": "warning",
+                        "code": f"device_warning_{d['device_id']}",
+                        "message": f"设备 {shown_name} ({d['device_id']}) 采集提醒：{d['schema_warning']}",
                     }
                 )
             elif stale:
@@ -1961,16 +2726,36 @@ class QuotaPoolStore:
             m_colab = colab_fee_total if uid == colab_owner else 0.0
             m_cloud = cloud_claims_by_user.get(uid, 0.0)
             m_fixed = per_seat_fee if (uid in seat_members and seat_members) else 0.0
-            if floating_fallback_equal:
-                m_float = (floating_pool_amount / len(member_order)) if member_order else 0.0
-                float_share_pct = (100.0 / len(member_order)) if member_order else 0.0
+            is_seat_only = bool(meta.get("seat_only", False))
+            if floating_pool_amount <= 0.0:
+                m_usage_float = 0.0
+                m_residual_float = 0.0
+                m_float = 0.0
+                float_share_pct = 0.0
+            elif floating_cap_triggered:
+                m_usage_float = ms["api_usd"] * floating_unit_price_cap
+                m_residual_float = (floating_residual_pool / len(active_pool_members)) if (uid in active_pool_members and active_pool_members) else 0.0
+                m_float = m_usage_float + m_residual_float
+                float_share_pct = (m_float / floating_pool_amount) * 100.0
+            elif floating_fallback_equal:
+                m_usage_float = 0.0
+                m_residual_float = (floating_pool_amount / len(active_pool_members)) if (uid in active_pool_members and active_pool_members) else 0.0
+                m_float = m_residual_float
+                float_share_pct = (m_float / floating_pool_amount) * 100.0
             else:
                 share = ms["api_usd"] / total_api_usd
-                m_float = floating_pool_amount * share
+                m_usage_float = floating_pool_amount * share
+                m_residual_float = 0.0
+                m_float = m_usage_float
                 float_share_pct = share * 100.0
 
-            m_total_orig = m_colab + m_cloud + m_fixed + m_float
-            m_total_cny = m_total_orig * fx_cny
+            m_total_fee = m_colab + m_cloud + m_fixed + m_float
+            if fee_in_cny:
+                m_total_cny = m_total_fee
+                m_total_orig = m_total_cny / fx_cny
+            else:
+                m_total_orig = m_total_fee
+                m_total_cny = m_total_orig * fx_cny
             m5h = m5h_map.get(uid) or {"api_usd": 0.0, "share_pct": 0.0, "status": "ok"}
 
             models_list = sorted(
@@ -1989,6 +2774,7 @@ class QuotaPoolStore:
                     "user_id": uid,
                     "display_name": meta["display_name"],
                     "exempt_fixed_seat": meta["exempt_fixed_seat"],
+                    "seat_only": is_seat_only,
                     "unlisted": meta["unlisted"],
                     "device_count": len(m_devs),
                     "devices": m_devs,
@@ -2004,6 +2790,8 @@ class QuotaPoolStore:
                     "colab_fee": round(m_colab, 2),
                     "cloud_claim_fee": round(m_cloud, 2),
                     "fixed_seat_fee": round(m_fixed, 2),
+                    "usage_floating_fee": round(m_usage_float, 2),
+                    "residual_floating_fee": round(m_residual_float, 2),
                     "floating_fee": round(m_float, 2),
                     "total_orig": round(m_total_orig, 2),
                     "total_cny": round(m_total_cny, 2),
@@ -2024,10 +2812,14 @@ class QuotaPoolStore:
                 }
             )
 
-        unconnected_members = [m for m in members_out if not m["unlisted"] and m["device_count"] == 0]
+        unconnected_members = [
+            m for m in members_out
+            if not m["unlisted"] and not m.get("seat_only") and m["device_count"] == 0
+        ]
         has_missing_report = any(str(a.get("code") or "").startswith("missing_report_") for a in alerts)
         stale_devs = [d for d in devices_out if d.get("stale")]
-        fallback_devs = [d for d in devices_out if d.get("parser_mode") == "transcript_fallback" or d.get("schema_warning")]
+        fallback_devs = [d for d in devices_out if d.get("parser_mode") == "transcript_fallback"]
+        warning_devs = [d for d in devices_out if d.get("schema_warning") and d.get("parser_mode") != "transcript_fallback"]
         if unconnected_members:
             names_str = "、".join(f"{m['display_name']}({m['user_id']})" for m in unconnected_members)
             if has_missing_report:
@@ -2049,13 +2841,14 @@ class QuotaPoolStore:
                 )
 
         monitoring_obj = {
-            "status": "warning" if (has_missing_report or fallback_devs) else ("info" if (unconnected_members or stale_devs) else "ok"),
+            "status": "warning" if (has_missing_report or fallback_devs or warning_devs) else ("info" if (unconnected_members or stale_devs) else "ok"),
             "has_missing_report": has_missing_report,
             "missing_report_5h": quota_obj["five_hour"].get("missing_report"),
             "missing_report_weekly": quota_obj["weekly"].get("missing_report"),
             "unconnected_members": [{"user_id": m["user_id"], "display_name": m["display_name"]} for m in unconnected_members],
             "stale_device_count": len(stale_devs),
             "fallback_device_count": len(fallback_devs),
+            "warning_device_count": len(warning_devs),
             "outdated_device_count": sum(1 for d in devices_out if d.get("outdated")),
             "online_device_count": sum(1 for d in devices_out if d.get("online")),
             "total_device_count": len(devices_out),
@@ -2082,11 +2875,16 @@ class QuotaPoolStore:
         bill_summary = {
             "month": target_month,
             "currency": currency,
+            "fee_currency": fee_currency,
+            "plan_profile": safe_str(cfg.get("plan_profile"), 32),
+            "plan_presets": normalize_plan_presets(cfg.get("plan_presets")),
+            "billing_start_ts": billing_start_ts,
+            "billing_start_str": billing_start_str,
             "billing_mode": billing_mode,
             "fixed_seat_per_member": round(fixed_seat_per_member, 2),
             "share_unit_price": round(share_unit_price, 2),
             "monthly_bill_amount": round(monthly_bill, 2),
-            "monthly_bill_cny": round(monthly_bill * fx_cny, 2),
+            "monthly_bill_cny": round(monthly_bill_cny, 2),
             "exchange_rate_cny": fx_cny,
             "colab_owner_user_id": colab_owner,
             "colab_buyout_mode": colab_mode,
@@ -2097,13 +2895,27 @@ class QuotaPoolStore:
             "fixed_seat_pool_amount": round(fixed_pool_amount, 2),
             "floating_pool_ratio": round(norm_float_ratio, 4),
             "floating_pool_amount": round(floating_pool_amount, 2),
+            "floating_unit_price_cap": round(floating_unit_price_cap, 4),
+            "floating_cap_triggered": floating_cap_triggered,
+            "effective_unit_price": round(effective_unit_price, 4),
+            "official_discount_fold": official_discount_fold,
+            "floating_usage_total": round(floating_usage_total, 2),
+            "floating_residual_pool": round(floating_residual_pool, 2),
+            "floating_full_load_usd": round(floating_full_load_usd, 2),
+            "floating_activation_pct": round(floating_activation_pct, 1),
+            "floating_usd_to_full_load": round(floating_usd_to_full_load, 2),
+            "active_pool_member_count": len(active_pool_members),
+            "seat_member_count": len(seat_members),
+            "seat_only_member_count": seat_only_count,
+            "total_member_count": len(member_order),
+            "usd_ref_in_fee_cur": round(usd_ref_in_fee_cur, 4),
             "floating_fallback_equal": floating_fallback_equal,
             "total_api_usd": round(total_api_usd, 4),
             "total_calls": sum(m["calls"] for m in members_out),
             "total_tokens": sum(m["total_tokens"] for m in members_out),
         }
 
-        wechat_text = self._format_wechat_bill(bill_summary, members_out)
+        wechat_text = self._format_wechat_bill(bill_summary, members_out, tier_name=quota_obj.get("tier_name", ""))
 
         return {
             "ok": True,
@@ -2122,53 +2934,96 @@ class QuotaPoolStore:
             "monitoring": monitoring_obj,
             "client_release": client_meta,
             "plugin_release": plugin_meta,
+            "shared_title_translate": self.get_shared_title_translate_public(cfg),
+            "model_pricing": get_public_model_pricing(cfg),
             "wechat_bill_text": wechat_text,
         }
 
-    def _format_wechat_bill(self, b: dict, members: list) -> str:
+    def _format_wechat_bill(self, b: dict, members: list, tier_name: str = "") -> str:
         cur = b["currency"]
+        fee_cur = safe_str(b.get("fee_currency") or cur, 12).upper()
+        fee_is_cny = fee_cur == "CNY"
         is_cny = cur.upper() == "CNY" and abs(float(b["exchange_rate_cny"]) - 1.0) < 1e-4
+        title_tier = safe_str(tier_name, 64) or "Google AI Ultra"
+
+        def fmt_fee(val: float) -> str:
+            return f"¥{val:.2f}" if fee_is_cny else f"{val:.2f} {fee_cur}"
+
         bill_line = (
             f"月度实付账单：¥{b['monthly_bill_cny']:.2f}"
             if is_cny
             else f"月度总账单：{b['monthly_bill_amount']:.2f} {cur}（汇率 {b['exchange_rate_cny']} ≈ ¥{b['monthly_bill_cny']:.2f}）"
         )
+        start_lines = [f"周期起算：{b['billing_start_str']}"] if b.get("billing_start_str") else []
         if b.get("billing_mode") == "shares_residual":
-            seat_desc = f"① 基础坑位费：固定 ¥{b['fixed_seat_per_member']:.0f}/人（合计 {b['fixed_seat_pool_amount']:.2f} {cur}）"
-            colab_desc = f"② Colab 算力认领：{b['colab_buyout_amount']:.2f} {cur}" + (
-                f"（+ Cloud 抵扣 {b['cloud_claims_total']:.2f} {cur}）" if b["cloud_claims_total"] > 0 else ""
+            seat_unit = f"¥{b['fixed_seat_per_member']:.0f}/人" if fee_is_cny else f"{b['fixed_seat_per_member']:.0f} {fee_cur}/人"
+            seat_note = f"共 {len(members)} 人" + (f"，含 {b.get('seat_only_member_count', 0)} 人仅坑位锁定固定价" if b.get("seat_only_member_count", 0) > 0 else "")
+            seat_desc = f"① 基础坑位费：固定 {seat_unit}（{seat_note}，合计 {fmt_fee(b['fixed_seat_pool_amount'])}）"
+            colab_desc = f"② Colab 固定认领：{fmt_fee(b['colab_buyout_amount'])}" + (
+                f"（+ Cloud 抵扣 {fmt_fee(b['cloud_claims_total'])}）" if b["cloud_claims_total"] > 0 else ""
             )
-            float_desc = (
-                f"③ 反重力额度池（扣除上述后剩余，0 门槛按量）：{b['floating_pool_amount']:.2f} {cur}（"
-                + ("本月无计费消耗，全员均摊" if b["floating_fallback_equal"] else f"全组等效 ${b['total_api_usd']:.2f}，不用 ¥0，Claude 彩蛋免计费")
-                + "）"
-            )
-            head_lines = [f"【Google AI Ultra 20x 拼车账单 · {b['month']}】", bill_line, seat_desc, colab_desc, float_desc]
+            cap_val = float(b.get("floating_unit_price_cap") or 0.0)
+            eff_price = float(b.get("effective_unit_price") or 0.0)
+            fold = float(b.get("official_discount_fold") or 0.0)
+            fold_str = f"≈官方{fold:.1f}折" if fold > 0 else ""
+            if cap_val > 0.0:
+                cap_str = f"¥{cap_val:g}/$1" if fee_is_cny else f"{cap_val:g} {fee_cur}/$1"
+                eff_str = f"¥{eff_price:.2f}/$1" if fee_is_cny else f"{eff_price:.2f} {fee_cur}/$1"
+                if b.get("floating_cap_triggered"):
+                    act_pct = float(b.get("floating_activation_pct") or 0.0)
+                    rem_usd = float(b.get("floating_usd_to_full_load") or 0.0)
+                    active_cnt = int(b.get("active_pool_member_count") or len(members))
+                    float_desc = (
+                        f"③ 反重力按量池（封顶 {cap_str} + 闲置残差均摊）：{fmt_fee(b['floating_pool_amount'])}（"
+                        f"已激活 {act_pct:.1f}%，按量 {fmt_fee(b.get('floating_usage_total', 0.0))} + "
+                        f"闲置残差 {fmt_fee(b.get('floating_residual_pool', 0.0))} 由 {active_cnt} 位反重力成员均摊；"
+                        f"全组再消费 ${rem_usd:.1f} 即满载切纯按量，{eff_str} {fold_str}）"
+                    )
+                else:
+                    float_desc = (
+                        f"③ 反重力按量池（已 100% 满载，闲置均摊 ¥0）：{fmt_fee(b['floating_pool_amount'])}（"
+                        f"全组等效 ${b['total_api_usd']:.2f}，当前折算 {eff_str} {fold_str}，用越多越便宜，Claude 彩蛋免计费）"
+                    )
+            else:
+                float_desc = (
+                    f"③ 反重力按量池（扣除上述后剩余，0 门槛按量）：{fmt_fee(b['floating_pool_amount'])}（"
+                    + ("本月无计费消耗，暂按反重力成员均摊" if b["floating_fallback_equal"] else f"全组等效 ${b['total_api_usd']:.2f}，不用 ¥0，Claude 彩蛋免计费")
+                    + "）"
+                )
+            head_lines = [f"【{title_tier} 拼车账单 · {b['month']}】", *start_lines, bill_line, seat_desc, colab_desc, float_desc]
         else:
             head_lines = [
-                f"【Google AI Ultra 20x 拼车账单 · {b['month']}】",
+                f"【{title_tier} 拼车账单 · {b['month']}】",
+                *start_lines,
                 bill_line,
-                f"① 独占剥离：Colab 买断 {b['colab_buyout_amount']:.2f} {cur}"
-                + (f" + Cloud 抵扣认领 {b['cloud_claims_total']:.2f} {cur}" if b["cloud_claims_total"] > 0 else "")
-                + f" → 公共净月费 {b['public_net_bill']:.2f} {cur}",
-                f"② 固定席位池（{b['fixed_seat_pool_ratio']*100:.0f}%）：{b['fixed_seat_pool_amount']:.2f} {cur}（按非免除席位人头均摊）",
-                f"③ 浮动算力池（{b['floating_pool_ratio']*100:.0f}%）：{b['floating_pool_amount']:.2f} {cur}（"
-                + ("本月无计费消耗，自动全员均摊" if b["floating_fallback_equal"] else f"按等效 API 美元占比分摊，全组等效 ${b['total_api_usd']:.2f}，Claude 彩蛋免计费")
+                f"① 独占剥离：Colab 买断 {fmt_fee(b['colab_buyout_amount'])}"
+                + (f" + Cloud 抵扣认领 {fmt_fee(b['cloud_claims_total'])}" if b["cloud_claims_total"] > 0 else "")
+                + f" → 公共净月费 {fmt_fee(b['public_net_bill'])}",
+                f"② 固定席位池（{b['fixed_seat_pool_ratio']*100:.0f}%）：{fmt_fee(b['fixed_seat_pool_amount'])}（按非免除席位人头均摊）",
+                f"③ 浮动算力池（{b['floating_pool_ratio']*100:.0f}%）：{fmt_fee(b['floating_pool_amount'])}（"
+                + ("本月无计费消耗，自动均摊" if b["floating_fallback_equal"] else f"按等效 API 美元占比分摊，全组等效 ${b['total_api_usd']:.2f}，Claude 彩蛋免计费")
                 + "）",
             ]
         lines = [*head_lines, "------------------------------"]
         for m in members:
             parts = []
             if m["colab_fee"] > 0:
-                parts.append(f"Colab {m['colab_fee']:.2f}")
+                parts.append(f"Colab {fmt_fee(m['colab_fee'])}")
             if m["cloud_claim_fee"] > 0:
-                parts.append(f"Cloud {m['cloud_claim_fee']:.2f}")
-            parts.append(f"坑位 {m['fixed_seat_fee']:.2f}")
-            parts.append(f"按量 {m['floating_fee']:.2f}({m['float_share_pct']:.1f}%)")
-            amt_str = f"¥{m['total_cny']:.2f}" if is_cny else f"¥{m['total_cny']:.2f}（{m['total_orig']:.2f} {cur}）"
+                parts.append(f"Cloud {fmt_fee(m['cloud_claim_fee'])}")
+            parts.append(f"坑位 {fmt_fee(m['fixed_seat_fee'])}")
+            u_flt = float(m.get("usage_floating_fee") or 0.0)
+            r_flt = float(m.get("residual_floating_fee") or 0.0)
+            if r_flt > 0.005:
+                parts.append(f"按量 {fmt_fee(u_flt)} + 闲置均摊 {fmt_fee(r_flt)}")
+            elif not m.get("seat_only") or u_flt > 0.005:
+                parts.append(f"按量 {fmt_fee(m['floating_fee'])}({m['float_share_pct']:.1f}%)")
+            amt_str = f"¥{m['total_cny']:.2f}" if (is_cny or fee_is_cny) else f"¥{m['total_cny']:.2f}（{m['total_orig']:.2f} {cur}）"
+            role_tag = "[仅坑位] " if m.get("seat_only") else ""
+            tail = "仅固定坑位" if (m.get("seat_only") and float(m.get("api_usd") or 0.0) <= 0.0) else f"等效 ${m['api_usd']:.2f}"
             lines.append(
-                f"• {m['display_name']}：{amt_str}"
-                f" = {' + '.join(parts)} | 等效 ${m['api_usd']:.2f}"
+                f"• {role_tag}{m['display_name']}：{amt_str}"
+                f" = {' + '.join(parts)} | {tail}"
             )
         lines.append("------------------------------")
         lines.append("注：仅统计脱敏数值，不含任何对话内容；Claude 彩蛋仅计 Token 不计入分摊。")
@@ -2335,75 +3190,6 @@ def make_handler(store: QuotaPoolStore):
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
                 return
 
-            if path == "/api/device/rename":
-                if not (self._check_group_token(cfg) or self._check_admin_password(cfg)):
-                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "X-Group-Token 无效"})
-                    return
-                try:
-                    body = self._read_json_body()
-                    res = store.rename_device(
-                        device_id=body.get("device_id"),
-                        new_name=body.get("device_name"),
-                        user_id=body.get("user_id") or "",
-                    )
-                    self._send_json(HTTPStatus.OK, res)
-                except ValueError as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
-                except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
-                return
-
-            if path == "/api/member/rename":
-                if not (self._check_group_token(cfg) or self._check_admin_password(cfg)):
-                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "X-Group-Token 无效"})
-                    return
-                try:
-                    body = self._read_json_body()
-                    res = store.rename_member(
-                        user_id=body.get("user_id"),
-                        display_name=body.get("display_name"),
-                    )
-                    self._send_json(HTTPStatus.OK, res)
-                except ValueError as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
-                except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
-                return
-
-            if path == "/api/device/bind":
-                if not self._check_admin_password(cfg):
-                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
-                    return
-                try:
-                    body = self._read_json_body()
-                    res = store.bind_device(
-                        device_id=body.get("device_id"),
-                        target_user_id=body.get("user_id") or "",
-                    )
-                    self._send_json(HTTPStatus.OK, res)
-                except ValueError as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
-                except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
-                return
-
-            if path == "/api/member/merge":
-                if not self._check_admin_password(cfg):
-                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
-                    return
-                try:
-                    body = self._read_json_body()
-                    res = store.merge_member(
-                        source_user_id=body.get("source_user_id"),
-                        target_user_id=body.get("target_user_id"),
-                    )
-                    self._send_json(HTTPStatus.OK, res)
-                except ValueError as exc:
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
-                except Exception as exc:
-                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
-                return
-
             if path == "/api/config":
                 if not self._check_admin_password(cfg):
                     self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
@@ -2497,13 +3283,22 @@ def make_handler(store: QuotaPoolStore):
                     return
                 try:
                     body = self._read_json_body()
+                    if not is_admin:
+                        qs_allow = normalize_email_patterns((cfg.get("quota_pool") or {}).get("quota_sync_allowed_emails"))
+                        if qs_allow:
+                            req_email = safe_str(body.get("account_email") or body.get("user_id"), 160).lower()
+                            if not req_email or not email_matches_allowlist(req_email, qs_allow):
+                                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "仅允许指定的水位同步账号执行校准"})
+                                return
                     res = store.record_quota_calibration(
                         pct_5h=body.get("pct_5h"),
                         pct_weekly=body.get("pct_weekly"),
-                        reporter=safe_str(body.get("reporter") or ("admin" if is_admin else "member"), 64),
-                        user_id=safe_str(body.get("user_id"), 64),
+                        reporter=safe_str(body.get("reporter") or ("admin" if is_admin else "member"), 128),
+                        user_id=normalize_user_id(body.get("account_email") or body.get("user_id")),
                         device_id=safe_str(body.get("device_id"), 64),
                         note=safe_str(body.get("note"), 160),
+                        reset_at_5h=body.get("reset_at_5h"),
+                        reset_at_weekly=body.get("reset_at_weekly"),
                     )
                     self._send_json(HTTPStatus.OK, res)
                 except ValueError as exc:
@@ -2521,11 +3316,18 @@ def make_handler(store: QuotaPoolStore):
                     return
                 try:
                     body = self._read_json_body()
+                    if not is_admin:
+                        qs_allow = normalize_email_patterns((cfg.get("quota_pool") or {}).get("quota_sync_allowed_emails"))
+                        if qs_allow:
+                            req_email = safe_str(body.get("account_email") or body.get("user_id"), 160).lower()
+                            if not req_email or not email_matches_allowlist(req_email, qs_allow):
+                                self._send_json(HTTPStatus.FORBIDDEN, {"ok": False, "error": "仅允许指定的水位同步账号执行重置"})
+                                return
                     res = store.reset_quota_window(
                         window=body.get("window") or "both",
                         confirm_text=body.get("confirm_text") or "",
-                        reporter=safe_str(body.get("reporter") or ("admin" if is_admin else "member"), 64),
-                        user_id=safe_str(body.get("user_id"), 64),
+                        reporter=safe_str(body.get("reporter") or ("admin" if is_admin else "member"), 128),
+                        user_id=normalize_user_id(body.get("account_email") or body.get("user_id")),
                         device_id=safe_str(body.get("device_id"), 64),
                         note=safe_str(body.get("note"), 160),
                     )
@@ -2605,6 +3407,42 @@ def make_handler(store: QuotaPoolStore):
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
                 return
 
+            if path == "/api/plan/switch":
+                if not self._check_admin_password(cfg):
+                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
+                    return
+                try:
+                    body = self._read_json_body()
+                    res = store.switch_plan_profile(body.get("plan_profile") or body.get("profile") or "")
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/billing/reset":
+                if not self._check_admin_password(cfg):
+                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
+                    return
+                try:
+                    body = self._read_json_body()
+                    res = store.reset_billing_and_quota(
+                        start_ts=body.get("start_ts"),
+                        confirm_text=body.get("confirm_text") or "",
+                        reporter=safe_str(body.get("reporter") or "admin", 64),
+                        user_id=safe_str(body.get("user_id"), 64),
+                        device_id=safe_str(body.get("device_id"), 64),
+                        note=safe_str(body.get("note"), 160),
+                        prune_before=bool(body.get("prune_before", True)),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+                return
+
             if path == "/api/config":
                 if not self._check_admin_password(cfg):
                     self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "管理员密码 (X-Admin-Password) 无效"})
@@ -2619,11 +3457,42 @@ def make_handler(store: QuotaPoolStore):
                     saved = store.save_config(new_cfg)
                     saved["group_token"] = ""
                     saved["admin_password"] = ""
+                    st_saved = normalize_shared_title_config(saved.get("shared_title_translate"))
+                    saved["shared_title_translate"] = {
+                        "enabled": bool(st_saved["enabled"]),
+                        "provider": st_saved["provider"],
+                        "api_base": st_saved["api_base"],
+                        "model": st_saved["model"],
+                        "api_key": "",
+                        "has_api_key": bool(st_saved["api_key"]),
+                        "api_key_masked": mask_secret_key(st_saved["api_key"]),
+                    }
                     self._send_json(HTTPStatus.OK, {"ok": True, "config": saved})
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
                 except Exception as exc:
                     self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+                return
+
+            if path == "/api/title/translate":
+                if not self._check_group_token(cfg):
+                    self._send_json(HTTPStatus.UNAUTHORIZED, {"ok": False, "error": "X-Group-Token 无效"})
+                    return
+                try:
+                    body = self._read_json_body()
+                    res = store.translate_shared_title(
+                        en_title=body.get("en_title") or "",
+                        user_prompt=body.get("user_prompt") or "",
+                        summary=body.get("summary") or "",
+                        model_override=body.get("model") or "",
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"ok": False, "error": str(exc)})
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(HTTPStatus.BAD_GATEWAY, {"ok": False, "error": str(exc)})
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": f"未知路径: {path}"})

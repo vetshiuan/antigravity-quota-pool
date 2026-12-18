@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -91,12 +92,18 @@ class QuotaPoolCoreTests(unittest.TestCase):
         cfg = _make_base_config()
         cfg["group_token"] = "grp-secret-123"
         cfg["admin_password"] = "adm-secret-456"
+        cfg["currency"] = "USD"
+        cfg["fee_currency"] = ""
+        cfg["billing_mode"] = "ratio"
+        cfg["billing_start_ts"] = 0
         cfg["monthly_bill_amount"] = 200.0
         cfg["exchange_rate_cny"] = 7.2
         cfg["colab_buyout"] = {"owner_user_id": "owner", "mode": "percent", "percent": 22.5, "fixed_amount": 0.0}
         cfg["cloud_credit_claims"] = []
         cfg["fixed_seat_pool_ratio"] = 0.30
         cfg["floating_pool_ratio"] = 0.70
+        cfg["quota_pool"]["tier_multiplier"] = 1.0
+        cfg["quota_pool"]["tier_name"] = "AI Pro 1x"
         cfg["members"] = [
             {"user_id": "owner", "display_name": "车长", "exempt_fixed_seat": False},
             {"user_id": "alice", "display_name": "Alice", "exempt_fixed_seat": False},
@@ -864,6 +871,7 @@ class QuotaPoolCoreTests(unittest.TestCase):
         cfg["exchange_rate_cny"] = 1.0
         cfg["billing_mode"] = "shares_residual"
         cfg["fixed_seat_per_member"] = 100.0
+        cfg["floating_unit_price_cap"] = 0.0
         cfg["share_unit_price"] = 50.0
         cfg["colab_buyout"] = {"owner_user_id": "alice", "mode": "fixed", "fixed_amount": 50.0, "percent": 0.0}
         cfg["cloud_credit_claims"] = []
@@ -1711,6 +1719,1187 @@ class QuotaPoolCoreTests(unittest.TestCase):
         self.assertGreater(br["pct_per_hour"], 20.0)
         self.assertIsNotNone(br["runway_hours"])
         self.assertTrue(br["will_exhaust_before_reset"])
+
+    def test_weekly_official_reset_anchor_and_last_weekly_reset_activity(self):
+        """回归测试：官方 reset_at_ts 精确对齐周额度重置时间，且 last_weekly_reset 仅在周额度重置时更新。"""
+        import datetime as dt
+
+        now = int(time.time())
+        official_end = now + 2 * 86400 + 20 * 3600
+        official_start = official_end - 7 * 86400
+
+        # 在官方 7 天周期内的第 2 天（official_start + 86400）写入约 $100 消费（对应剩余 50%）
+        cfg = self.store.load_config()
+        cfg["quota_pool"]["tier_multiplier"] = 1.0
+        cfg["quota_pool"]["pro_baseline_weekly_usd"] = 200.0
+        self.store.save_config(cfg)
+
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "d-wk-1",
+                "events": [
+                    {
+                        "event_id": "wk-off-1",
+                        "timestamp": official_start + 86400,
+                        "model_name": "gemini-4-neon",
+                        "input_tokens": 33_333_333,
+                    }
+                ],
+            }
+        )
+        # 在官方周期之前 10 天放一笔旧事件（模拟旧周期滚动干扰）
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "d-wk-1",
+                "events": [
+                    {
+                        "event_id": "wk-old-1",
+                        "timestamp": now - 7 * 86400 + 60,
+                        "model_name": "gemini-4-neon",
+                        "input_tokens": 1_000_000,
+                    }
+                ],
+            }
+        )
+
+        # 仅重置 5h 时，last_weekly_reset 必须为 None
+        self.store.reset_quota_window(window="5h", confirm_text="确认", reporter="owner", ts=now - 300)
+        d0 = self.store.build_dashboard(now=now)
+        self.assertIsNotNone(d0["activity"]["last_reset"])
+        self.assertIsNone(d0["activity"]["last_weekly_reset"])
+
+        # 提交官方周额度校准（携带 ISO 格式 reset_at_weekly）
+        iso_end = dt.datetime.fromtimestamp(official_end, tz=dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.store.record_quota_calibration(
+            pct_weekly=50.0,
+            reporter="owner",
+            ts=now - 10,
+            reset_at_weekly=iso_end,
+        )
+        d1 = self.store.build_dashboard(now=now)
+        wk = d1["quota"]["weekly"]
+        self.assertTrue(wk["cycle_active"])
+        self.assertEqual(wk["cycle_end_ts"], official_end)
+        self.assertAlmostEqual(wk["refresh_in_sec"], 2 * 86400 + 20 * 3600, delta=5)
+        self.assertIsNone(wk["missing_report"])
+
+        # 官方重置时间点到达后自动回到满血待机
+        d_after = self.store.build_dashboard(now=official_end + 10)
+        self.assertEqual(d_after["quota"]["weekly"]["mode"], "idle_full")
+        self.assertEqual(d_after["quota"]["weekly"]["remaining_pct"], 100.0)
+
+        # 执行周额度重置后，即便之后又执行一次 5h 重置，last_weekly_reset 仍保留周重置记录
+        self.store.reset_quota_window(window="weekly", confirm_text="确认", reporter="owner", ts=now + 10)
+        self.store.reset_quota_window(window="5h", confirm_text="确认", reporter="owner", ts=now + 20)
+        d2 = self.store.build_dashboard(now=now + 30)
+        self.assertIn("5h", d2["activity"]["last_reset"]["windows"])
+        self.assertNotIn("weekly", d2["activity"]["last_reset"]["windows"])
+        self.assertIsNotNone(d2["activity"]["last_weekly_reset"])
+        self.assertIn("weekly", d2["activity"]["last_weekly_reset"]["windows"])
+
+    def test_title_translator_daemon_discovery_and_batch_error_message(self):
+        """回归测试：无环境变量时从 daemon/hub_*.json 自动发现 LS，且批量失败绝不返回未知错误。"""
+        import os
+        from http.server import BaseHTTPRequestHandler
+
+        plugin_dir = POOL_DIR / "plugin"
+        if str(plugin_dir) not in sys.path:
+            sys.path.insert(0, str(plugin_dir))
+        import mcp_server  # noqa: E402
+        import title_translator  # noqa: E402
+
+        class MockLSHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                if self.headers.get("x-antigravity-csrf-token") != "tok-daemon-ok":
+                    self.send_response(403)
+                    self.end_headers()
+                    return
+                if self.path.endswith("/ListConversations"):
+                    body = json.dumps(
+                        {
+                            "conversations": [
+                                {"id": "c-en-1", "annotations": {"title": "Fix Batch Bug"}, "state": {"summary": "Fix"}}
+                            ]
+                        }
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, fmt, *args):
+                return
+
+        ls_httpd = ThreadingHTTPServer(("127.0.0.1", 0), MockLSHandler)
+        threading.Thread(target=ls_httpd.serve_forever, daemon=True).start()
+        old_addr = os.environ.pop("ANTIGRAVITY_LS_ADDRESS", None)
+        old_tok = os.environ.pop("ANTIGRAVITY_CSRF_TOKEN", None)
+        title_translator._LS_CRED_CACHE.update({"addr": "", "token": "", "ts": 0.0})
+        try:
+            ls_port = ls_httpd.server_address[1]
+            app_dir = self.root / "ag_ls_app"
+            daemon_dir = app_dir / "daemon"
+            data_dir = app_dir / "plugin_data" / "ag-quota-pool"
+            daemon_dir.mkdir(parents=True, exist_ok=True)
+            data_dir.mkdir(parents=True, exist_ok=True)
+
+            # 写入无效 PID 旧文件与当前进程存活文件，验证优先命中存活文件
+            (daemon_dir / "hub_1.json").write_text(
+                json.dumps({"pid": 99999999, "httpPort": 1, "csrfToken": "bad"}), encoding="utf-8"
+            )
+            (daemon_dir / f"hub_{ls_port}.json").write_text(
+                json.dumps({"pid": os.getpid(), "httpPort": ls_port, "csrfToken": "tok-daemon-ok"}),
+                encoding="utf-8",
+            )
+
+            addr, tok = title_translator.resolve_ls_credentials(app_data_dir=app_dir)
+            self.assertEqual(addr, f"127.0.0.1:{ls_port}")
+            self.assertEqual(tok, "tok-daemon-ok")
+
+            # 未配置 API Key 时调用 MCP pool_title_translate_batch 必须返回明确的 title_batch_result.error
+            cfg_p = data_dir / "client_config.json"
+            cfg_p.write_text(
+                json.dumps({"server_url": "http://127.0.0.1:1", "group_token": "g", "user_id": "u"}),
+                encoding="utf-8",
+            )
+            srv = mcp_server.QuotaPoolMCPServer(data_dir=data_dir, start_bg_sync=False)
+            rpc_res = srv.handle_rpc(
+                {"jsonrpc": "2.0", "id": 99, "method": "tools/call", "params": {"name": "pool_title_translate_batch", "arguments": {}}}
+            )
+            sc = rpc_res["result"]["structuredContent"]
+            self.assertIn("title_batch_result", sc)
+            self.assertFalse(sc["title_batch_result"]["ok"])
+            self.assertIn("API Key", sc["title_batch_result"]["error"])
+
+            # 配置无效 api_base 时全条失败也必须携带具体 error 字段
+            title_translator.save_title_config(
+                [cfg_p],
+                {"enabled": True, "api_key": "sk-test", "api_base": "http://127.0.0.1:1/v1"},
+            )
+            br = title_translator.translate_batch(
+                config_path=cfg_p,
+                state_path=data_dir / "title_state.json",
+                app_data_dir=app_dir,
+            )
+            self.assertFalse(br["ok"])
+            self.assertEqual(br["error_count"], 1)
+            self.assertTrue(br.get("error"))
+        finally:
+            if old_addr is not None:
+                os.environ["ANTIGRAVITY_LS_ADDRESS"] = old_addr
+            if old_tok is not None:
+                os.environ["ANTIGRAVITY_CSRF_TOKEN"] = old_tok
+            title_translator._LS_CRED_CACHE.update({"addr": "", "token": "", "ts": 0.0})
+            ls_httpd.shutdown()
+            ls_httpd.server_close()
+
+    def test_account_email_allowlist_filtering_and_server_push(self):
+        """回归测试：按登录邮箱白名单过滤上报、非拼车游标静默推进不补传、未知状态暂缓、mgy 水位校准同步隔离及服务端下发。"""
+        import os
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        # 1. 匹配规则单元测试
+        self.assertTrue(client_agent.email_matches_allowlist("any@example.com", []))
+        self.assertTrue(client_agent.email_matches_allowlist("Owner.Demo@example.com", ["owner.demo@example.com"]))
+        self.assertTrue(client_agent.email_matches_allowlist("100011234@example.org", ["owner.demo@example.com", "10001*@example.org"]))
+        self.assertFalse(client_agent.email_matches_allowlist("personal@example.com", ["owner.demo@example.com", "10001*@example.org"]))
+        self.assertFalse(client_agent.email_matches_allowlist("", ["owner.demo@example.com"]))
+
+        # 2. 服务端配置白名单并启动 HTTP 服务
+        cfg = self.store.load_config()
+        cfg["quota_pool"]["allowed_account_emails"] = ["owner.demo@example.com", "10001*@example.org"]
+        self.store.save_config(cfg)
+
+        handler_cls = server.make_handler(self.store)
+        pool_httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
+        threading.Thread(target=pool_httpd.serve_forever, daemon=True).start()
+        pool_port = pool_httpd.server_address[1]
+
+        state_box = {"ls_email": "personal@example.com", "ls_down": False, "mgy_email": "personal@example.com", "mgy_down": False}
+
+        class MockLSAuthHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                _ = self.rfile.read(length) if length > 0 else b""
+                if state_box["ls_down"]:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                if self.path.endswith("/GetUserStatus"):
+                    body = json.dumps({"userStatus": {"email": state_box["ls_email"]}}).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, fmt, *args):
+                return
+
+        class MockMgyAuthHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if state_box["mgy_down"]:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                if self.path == "/api/v1/cockpit/quotas":
+                    body = json.dumps(
+                        {
+                            "source": "cockpit",
+                            "current_account": {
+                                "email": state_box["mgy_email"],
+                                "gemini_5h": {"remaining_percent": 77.0, "reset_time": "", "is_stale": False},
+                                "gemini_weekly": {"remaining_percent": 88.0, "reset_time": "", "is_stale": False},
+                            },
+                        }
+                    ).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, fmt, *args):
+                return
+
+        ls_httpd = ThreadingHTTPServer(("127.0.0.1", 0), MockLSAuthHandler)
+        mgy_httpd = ThreadingHTTPServer(("127.0.0.1", 0), MockMgyAuthHandler)
+        threading.Thread(target=ls_httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=mgy_httpd.serve_forever, daemon=True).start()
+
+        old_addr = os.environ.pop("ANTIGRAVITY_LS_ADDRESS", None)
+        old_tok = os.environ.pop("ANTIGRAVITY_CSRF_TOKEN", None)
+
+        def write_conv_db(db_p: pathlib.Path, turns: int, base_ts: int):
+            db_p.parent.mkdir(parents=True, exist_ok=True)
+            con = sqlite3.connect(str(db_p))
+            con.execute("CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB)")
+            con.execute("CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
+            for i in range(turns):
+                con.execute("INSERT INTO steps VALUES (?, ?)", (i + 1, _build_step_meta(base_ts + i * 10)))
+                con.execute(
+                    "INSERT INTO gen_metadata VALUES (?, ?)",
+                    (i, _build_gen_metadata(1000, 5000, 500, 100, "gemini-4-neon", "Gemini 4 Neon", 1532, i + 1)),
+                )
+            con.commit()
+            con.close()
+
+        try:
+            ls_port = ls_httpd.server_address[1]
+            mgy_port = mgy_httpd.server_address[1]
+            os.environ["ANTIGRAVITY_LS_ADDRESS"] = f"127.0.0.1:{ls_port}"
+            os.environ["ANTIGRAVITY_CSRF_TOKEN"] = "tok-test"
+
+            ag_dir = self.root / "ag_email_filter"
+            (ag_dir / "conversations").mkdir(parents=True, exist_ok=True)
+            ccfg_p = self.root / "email_client_cfg.json"
+            cstate_p = self.root / "email_client_state.json"
+            ccfg_p.write_text(
+                json.dumps(
+                    {
+                        "server_url": f"http://127.0.0.1:{pool_port}",
+                        "group_token": cfg["group_token"],
+                        "user_id": "owner",
+                        "device_name": "mac-test",
+                        "antigravity_dir": str(ag_dir),
+                        "quota_auto_sync": {"enabled": True, "mgy_url": f"http://127.0.0.1:{mgy_port}"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cli = client_agent.QuotaClient(config_path=ccfg_p, state_path=cstate_p)
+
+            # 首次心跳从服务端自动同步 allowed_account_emails
+            r0 = cli.sync_once(send_heartbeat=True)
+            self.assertTrue(r0["ok"])
+            self.assertEqual(cli.get_allowed_account_emails(), ["owner.demo@example.com", "10001*@example.org"])
+
+            # A. 当前登录非拼车账号 personal@example.com -> 产生 2 轮对话，应静默推进游标但不上传
+            write_conv_db(ag_dir / "conversations" / "conv-other.db", 2, int(time.time()) - 60)
+            r1 = cli.sync_once(send_heartbeat=True)
+            self.assertTrue(r1["ok"])
+            self.assertEqual(r1["new_events"], 0)
+            self.assertEqual(r1["inserted"], 0)
+            self.assertEqual(r1["account_filter"]["decision"], "skip_other")
+            self.assertEqual(r1["account_filter"]["skipped_turns_total"], 2)
+
+            # 非拼车账号下 mgy 水位自动校准必须跳过，不污染共享池
+            qskip = cli.sync_official_quota(force=True)
+            self.assertTrue(qskip["ok"])
+            self.assertEqual(qskip["skipped"], "account_mismatch")
+
+            # B. 切回拼车账号 owner.demo@example.com -> 之前的非拼车对话绝不补传，新对话正常上报
+            state_box["ls_email"] = "owner.demo@example.com"
+            state_box["mgy_email"] = "owner.demo@example.com"
+            r2 = cli.sync_once(send_heartbeat=True)
+            self.assertTrue(r2["ok"])
+            self.assertEqual(r2["inserted"], 0)
+
+            write_conv_db(ag_dir / "conversations" / "conv-pool.db", 1, int(time.time()) - 10)
+            r3 = cli.sync_once(send_heartbeat=True)
+            self.assertTrue(r3["ok"])
+            self.assertEqual(r3["inserted"], 1)
+            self.assertEqual(r3["account_filter"]["decision"], "allow")
+
+            qok = cli.sync_official_quota(force=True)
+            self.assertTrue(qok["ok"])
+            self.assertEqual(qok["action"], "calibrate")
+
+            # C. LS 与 mgy 同时不可达 -> fail-closed 暂缓，既不上传也不推进游标；恢复拼车账号后补传
+            state_box["ls_down"] = True
+            state_box["mgy_down"] = True
+            write_conv_db(ag_dir / "conversations" / "conv-deferred.db", 1, int(time.time()) - 5)
+            r4 = cli.sync_once(send_heartbeat=False)
+            self.assertTrue(r4["ok"])
+            self.assertEqual(r4["new_events"], 0)
+            self.assertEqual(cli.state["account_filter"]["decision"], "defer_unknown")
+
+            state_box["ls_down"] = False
+            state_box["ls_email"] = "100019999@example.org"
+            r5 = cli.sync_once(send_heartbeat=True)
+            self.assertTrue(r5["ok"])
+            self.assertEqual(r5["inserted"], 1)
+            self.assertEqual(r5["account_filter"]["decision"], "allow")
+
+            # 核对服务端总计只有 2 条拼车事件（按邮箱唯一 ID 分别归属 owner.demo@example.com 与 100019999@example.org 各 1 条）
+            dash = cli.fetch_dashboard()
+            self.assertEqual(dash["quota"]["allowed_account_emails"], ["owner.demo@example.com", "10001*@example.org"])
+            self.assertEqual(dash["billing"]["total_calls"], 2)
+            by_uid = {m["user_id"]: m for m in dash["members"]}
+            self.assertEqual(by_uid["owner.demo@example.com"]["calls"], 1)
+            self.assertEqual(by_uid["100019999@example.org"]["calls"], 1)
+        finally:
+            if old_addr is not None:
+                os.environ["ANTIGRAVITY_LS_ADDRESS"] = old_addr
+            else:
+                os.environ.pop("ANTIGRAVITY_LS_ADDRESS", None)
+            if old_tok is not None:
+                os.environ["ANTIGRAVITY_CSRF_TOKEN"] = old_tok
+            else:
+                os.environ.pop("ANTIGRAVITY_CSRF_TOKEN", None)
+            pool_httpd.shutdown()
+            pool_httpd.server_close()
+            ls_httpd.shutdown()
+            ls_httpd.server_close()
+            mgy_httpd.shutdown()
+            mgy_httpd.server_close()
+
+    def test_shared_title_translate_proxy_and_key_redaction(self):
+        """回归测试：服务端共享免费标题翻译代理、管理接口脱敏不泄密、留空保存不丢 Key、本地免填 Key 自动回退服务端。"""
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        pdir = str(pathlib.Path(__file__).resolve().parent / "plugin")
+        if pdir not in sys.path:
+            sys.path.insert(0, pdir)
+        import title_translator
+
+        captured = {"auth": "", "model": ""}
+
+        class MockSiliconFlowHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or "0")
+                raw = self.rfile.read(length) if length > 0 else b"{}"
+                body = json.loads(raw.decode("utf-8"))
+                captured["auth"] = self.headers.get("Authorization") or ""
+                captured["model"] = body.get("model") or ""
+                if self.path.endswith("/chat/completions"):
+                    resp = {"choices": [{"message": {"content": "修复共享标题翻译密钥"}}]}
+                    b = json.dumps(resp, ensure_ascii=False).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(b)))
+                    self.end_headers()
+                    self.wfile.write(b)
+                    return
+                self.send_response(404)
+                self.end_headers()
+
+            def log_message(self, fmt, *args):
+                return
+
+        sf_httpd = ThreadingHTTPServer(("127.0.0.1", 0), MockSiliconFlowHandler)
+        threading.Thread(target=sf_httpd.serve_forever, daemon=True).start()
+        sf_port = sf_httpd.server_address[1]
+
+        pool_httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.store))
+        threading.Thread(target=pool_httpd.serve_forever, daemon=True).start()
+        pool_port = pool_httpd.server_address[1]
+
+        try:
+            cfg = self.store.load_config()
+            cfg["shared_title_translate"] = {
+                "enabled": True,
+                "provider": "siliconflow",
+                "api_base": f"http://127.0.0.1:{sf_port}/v1",
+                "api_key": "pk-test-shared-key-9999",
+                "model": "deepseek-ai/DeepSeek-V3.2",
+            }
+            self.store.save_config(cfg)
+
+            # 1. 管理配置必须脱敏且不返回明文 Key；再次留空保存必须保留原 Key
+            adm = self.store.get_admin_config()
+            self.assertEqual(adm["shared_title_translate"]["api_key"], "")
+            self.assertTrue(adm["shared_title_translate"]["has_api_key"])
+            self.assertIn("pk-tes", adm["shared_title_translate"]["api_key_masked"])
+            self.store.save_config({"shared_title_translate": {"enabled": True, "api_key": "", "api_base": f"http://127.0.0.1:{sf_port}/v1", "model": "deepseek-ai/DeepSeek-V3.2"}})
+            self.assertEqual(self.store.load_config()["shared_title_translate"]["api_key"], "pk-test-shared-key-9999")
+
+            # 2. 本地未填 api_key 时，load_title_config + translate_title_with_llm 自动走服务端 /api/title/translate
+            ccfg_p = self.root / "shared_tt_client.json"
+            ccfg_p.write_text(
+                json.dumps(
+                    {
+                        "server_url": f"http://127.0.0.1:{pool_port}",
+                        "group_token": cfg["group_token"],
+                        "user_id": "owner",
+                        "title_translate": {"enabled": True, "api_key": ""},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            tcfg = title_translator.load_title_config(ccfg_p)
+            self.assertTrue(title_translator.has_translation_backend(tcfg))
+            out_title = title_translator.translate_title_with_llm(
+                tcfg,
+                en_title="Fix Shared Key Title Translation",
+                user_prompt="帮我修复一下共享硅基流动 Key 自动翻译标题的问题",
+            )
+            self.assertEqual(out_title, "修复共享标题翻译密钥")
+            self.assertEqual(captured["auth"], "Bearer pk-test-shared-key-9999")
+            self.assertEqual(captured["model"], "deepseek-ai/DeepSeek-V3.2")
+
+            # 3. 看板接口应广播 shared_title_translate.available=True 且绝不含明文 Key
+            dash = self.store.build_dashboard()
+            self.assertTrue(dash["shared_title_translate"]["available"])
+            self.assertNotIn("api_key", dash["shared_title_translate"])
+        finally:
+            pool_httpd.shutdown()
+            pool_httpd.server_close()
+            sf_httpd.shutdown()
+            sf_httpd.server_close()
+
+    def test_hkd_cny_mixed_billing_and_ultra_5x_20x_plan_switch(self):
+        """回归测试：799 HKD + CNY 坑位(¥75) + Colab(¥25) 精确核算，以及 5x↔20x (1588 HKD/¥100/¥50) 一键切换。"""
+        cfg = self.store.load_config()
+        cfg["members"] = [
+            {"user_id": "owner", "display_name": "车长", "exempt_fixed_seat": False},
+            {"user_id": "member_d", "display_name": "成员D", "exempt_fixed_seat": False},
+            {"user_id": "member_a", "display_name": "成员A", "exempt_fixed_seat": False},
+            {"user_id": "member_b", "display_name": "成员B", "exempt_fixed_seat": False},
+        ]
+        cfg["colab_buyout"]["owner_user_id"] = "member_a"
+        cfg["exchange_rate_cny"] = 0.92
+        self.store.save_config(cfg)
+
+        # 切换到 Ultra 5x：799 HKD × 0.92 = ¥735.08；坑位 ¥75×4=¥300；Colab ¥25；反重力按量池 ¥410.08
+        sw5 = self.store.switch_plan_profile("ultra_5x")
+        self.assertTrue(sw5["ok"])
+        self.assertEqual(sw5["plan_profile"], "ultra_5x")
+
+        now = 1797444000  # 2026-12-17 02:00 +08:00
+        # owner 用 $10，member_a 用 $30（比例 1:3），member_d 与 member_b 不用（按量 ¥0）
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "d-owner",
+                "events": [{"event_id": "m5-1", "timestamp": now, "model_name": "gemini-4-carbon", "input_tokens": 2_500_000}],
+            }
+        )
+        self.store.ingest_report(
+            {
+                "user_id": "member_a",
+                "device_id": "d-mema",
+                "events": [{"event_id": "m5-2", "timestamp": now + 10, "model_name": "gemini-4-carbon", "input_tokens": 7_500_000}],
+            }
+        )
+        dash5 = self.store.build_dashboard(month="2026-12", now=now + 60)
+        b5 = dash5["billing"]
+        self.assertEqual(b5["currency"], "HKD")
+        self.assertEqual(b5["fee_currency"], "CNY")
+        self.assertAlmostEqual(b5["monthly_bill_amount"], 799.0, places=2)
+        self.assertAlmostEqual(b5["monthly_bill_cny"], 735.08, places=2)
+        self.assertAlmostEqual(b5["colab_buyout_amount"], 25.0, places=2)
+        self.assertAlmostEqual(b5["fixed_seat_pool_amount"], 300.0, places=2)
+        self.assertAlmostEqual(b5["floating_pool_amount"], 410.08, places=2)
+        self.assertEqual(dash5["quota"]["tier_multiplier"], 5.0)
+        self.assertIn("Google AI Ultra 5x", dash5["wechat_bill_text"])
+        self.assertNotIn("Ultra 20x", dash5["wechat_bill_text"])
+
+        by5 = {m["user_id"]: m for m in dash5["members"]}
+        # v2.0 默认 ¥1.0/$1 封顶：总用 $40 吃掉 ¥40，剩余闲置残差 ¥370.08 由 4 人均摊每人 ¥92.52
+        self.assertTrue(b5["floating_cap_triggered"])
+        self.assertAlmostEqual(b5["floating_unit_price_cap"], 1.0, places=2)
+        self.assertAlmostEqual(by5["member_d"]["total_cny"], 75.0 + 370.08 / 4, places=2)
+        self.assertAlmostEqual(by5["member_b"]["total_cny"], 75.0 + 370.08 / 4, places=2)
+        self.assertAlmostEqual(by5["owner"]["total_cny"], 75.0 + 10.0 + 370.08 / 4, places=2)
+        self.assertAlmostEqual(by5["member_a"]["colab_fee"], 25.0, places=2)
+        self.assertAlmostEqual(by5["member_a"]["total_cny"], 25.0 + 75.0 + 30.0 + 370.08 / 4, places=2)
+        self.assertAlmostEqual(sum(m["total_cny"] for m in dash5["members"]), 735.08, delta=0.02)
+
+        # 通过 HTTP /api/plan/switch 一键切到 Ultra 20x：1588 HKD × 0.92 = ¥1460.96；坑位 ¥100×4=¥400；Colab ¥50；反重力池 ¥1010.96
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.store))
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            port = httpd.server_address[1]
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/plan/switch",
+                data=json.dumps({"plan_profile": "ultra_20x"}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Admin-Password": "adm-secret-456"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                sw20 = json.loads(resp.read().decode("utf-8"))
+            self.assertTrue(sw20["ok"])
+            self.assertEqual(sw20["plan_profile"], "ultra_20x")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+        dash20 = self.store.build_dashboard(month="2026-12", now=now + 60)
+        b20 = dash20["billing"]
+        self.assertAlmostEqual(b20["monthly_bill_amount"], 1588.0, places=2)
+        self.assertAlmostEqual(b20["monthly_bill_cny"], 1460.96, places=2)
+        self.assertAlmostEqual(b20["colab_buyout_amount"], 50.0, places=2)
+        self.assertAlmostEqual(b20["fixed_seat_pool_amount"], 400.0, places=2)
+        self.assertAlmostEqual(b20["floating_pool_amount"], 1010.96, places=2)
+        self.assertEqual(dash20["quota"]["tier_multiplier"], 20.0)
+        self.assertIn("Google AI Ultra 20x", dash20["wechat_bill_text"])
+        by20 = {m["user_id"]: m for m in dash20["members"]}
+        self.assertTrue(b20["floating_cap_triggered"])
+        self.assertAlmostEqual(by20["member_a"]["colab_fee"], 50.0, places=2)
+        self.assertAlmostEqual(by20["member_d"]["total_cny"], 100.0 + (1010.96 - 40.0) / 4, places=2)
+        self.assertAlmostEqual(sum(m["total_cny"] for m in dash20["members"]), 1460.96, delta=0.02)
+
+    def test_billing_start_ts_full_reset_and_old_event_blocking(self):
+        """回归测试：全量重置清理起点前试跑数据、重置 5h/周至 100%，并拦截离线旧设备补传的起点前历史记录。"""
+        start_ts = 1797440400  # 2026-12-17 01:00:00 +08:00
+        # 写入起点前的试跑事件与旧水位锚点
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "d-old",
+                "device_name": "OldPC",
+                "schema_warning": "账号白名单已启用但暂未检测到当前登录邮箱，已暂缓采集上报",
+                "events": [{"event_id": "pre-1", "timestamp": start_ts - 3600, "model_name": "gemini-4-neon", "input_tokens": 5_000_000}],
+            }
+        )
+        self.store.record_quota_calibration(pct_5h=40.0, pct_weekly=60.0, reporter="owner", ts=start_ts - 1800)
+
+        # 未输入「确认」必须拒绝
+        with self.assertRaises(ValueError):
+            self.store.reset_billing_and_quota(start_ts=start_ts, confirm_text="ok")
+
+        # 执行全量重置
+        res = self.store.reset_billing_and_quota(start_ts=start_ts, confirm_text="确认", reporter="车长", prune_before=True)
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["billing_start_ts"], start_ts)
+        self.assertEqual(res["deleted_events"], 1)
+
+        d0 = self.store.build_dashboard(month="2026-12", now=start_ts + 3600)
+        self.assertEqual(d0["billing"]["total_calls"], 0)
+        self.assertEqual(d0["billing"]["total_api_usd"], 0.0)
+        self.assertEqual(d0["billing"]["billing_start_ts"], start_ts)
+        self.assertEqual(d0["quota"]["five_hour"]["remaining_pct"], 100.0)
+        self.assertEqual(d0["quota"]["weekly"]["remaining_pct"], 100.0)
+        self.assertEqual(d0["devices"][0]["schema_warning"], "")
+
+        # 模拟离线旧设备重连补传起点前事件（必须拦截）+ 起点后事件（必须正常入账）
+        ing = self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "d-old",
+                "events": [
+                    {"event_id": "late-pre", "timestamp": start_ts - 120, "model_name": "gemini-4-neon", "input_tokens": 9_000_000},
+                    {"event_id": "post-1", "timestamp": start_ts + 600, "model_name": "gemini-4-neon", "input_tokens": 1_000_000},
+                ],
+            }
+        )
+        self.assertEqual(ing["inserted"], 1)
+        self.assertEqual(ing["skipped"], 1)
+
+        d1 = self.store.build_dashboard(month="2026-12", now=start_ts + 1200)
+        self.assertEqual(d1["billing"]["total_calls"], 1)
+        self.assertAlmostEqual(d1["billing"]["total_api_usd"], 3.0, places=4)
+        self.assertTrue(d1["quota"]["five_hour"]["cycle_active"])
+        self.assertAlmostEqual(d1["quota"]["five_hour"]["window_usd"], 3.0, places=4)
+
+    def test_account_defer_idle_no_false_alarm_warning_clears_and_mcp_version(self):
+        """回归测试：无变动空闲不发白名单警告、恢复后 scanned==0 自动清除旧警告、服务端不误报降级解析、MCP 版本与共享翻译状态正常。"""
+        import os
+        from http.server import BaseHTTPRequestHandler
+
+        plugin_dir = POOL_DIR / "plugin"
+        if str(plugin_dir) not in sys.path:
+            sys.path.insert(0, str(plugin_dir))
+        import mcp_server  # noqa: E402
+
+        # 1) MCP 版本必须与客户端/服务端严格一致，且 _build_title_translate_status 不再触发 _ensure_client AttributeError
+        self.assertEqual(mcp_server.SERVER_VERSION, client_agent.CLIENT_VERSION)
+        self.assertEqual(server.SERVER_VERSION, client_agent.CLIENT_VERSION)
+        m_data = self.root / "mcp_ver_data"
+        m_data.mkdir(parents=True, exist_ok=True)
+        (m_data / "client_config.json").write_text(
+            json.dumps({"server_url": "http://127.0.0.1:1", "group_token": "g", "user_id": "owner"}),
+            encoding="utf-8",
+        )
+        (m_data / "state.json").write_text(
+            json.dumps({"device_id": "dev-mcp1", "server_shared_title_translate": {"available": True, "model": "deepseek-ai/DeepSeek-V3.2"}}),
+            encoding="utf-8",
+        )
+        msrv = mcp_server.QuotaPoolMCPServer(data_dir=m_data, start_bg_sync=False)
+        tt_st = msrv._build_title_translate_status()
+        self.assertTrue(tt_st["shared_available"])
+        self.assertTrue(tt_st["using_shared"])
+
+        # 2) 服务端告警分类：parser_mode='db' 且有 schema_warning 时不能误写「已触发降级解析」
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "dev-warn1",
+                "device_name": "NiuPC",
+                "parser_mode": "db",
+                "schema_warning": "账号白名单已启用但暂未检测到当前登录邮箱，已暂缓采集上报",
+                "events": [],
+            }
+        )
+        d_warn = self.store.build_dashboard()
+        w_alerts = [a for a in d_warn["alerts"] if a["code"] == "device_warning_dev-warn1"]
+        self.assertEqual(len(w_alerts), 1)
+        self.assertNotIn("降级解析", w_alerts[0]["message"])
+
+        # 3) 客户端空闲无新文件时 defer_unknown 不产生警告；有新文件时触发告警；LS 恢复且 scanned==0 时自动清空旧告警
+        state_box = {"ls_down": True, "ls_email": "owner.demo@example.com"}
+
+        class MockLS(BaseHTTPRequestHandler):
+            def do_POST(self):
+                ln = int(self.headers.get("Content-Length") or "0")
+                _ = self.rfile.read(ln) if ln > 0 else b""
+                if state_box["ls_down"]:
+                    self.send_response(503)
+                    self.end_headers()
+                    return
+                body = json.dumps({"userStatus": {"email": state_box["ls_email"]}}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, fmt, *args):
+                return
+
+        ls_httpd = ThreadingHTTPServer(("127.0.0.1", 0), MockLS)
+        threading.Thread(target=ls_httpd.serve_forever, daemon=True).start()
+        old_addr = os.environ.pop("ANTIGRAVITY_LS_ADDRESS", None)
+        old_tok = os.environ.pop("ANTIGRAVITY_CSRF_TOKEN", None)
+        try:
+            os.environ["ANTIGRAVITY_LS_ADDRESS"] = f"127.0.0.1:{ls_httpd.server_address[1]}"
+            os.environ["ANTIGRAVITY_CSRF_TOKEN"] = "tok-ok"
+            ag_dir = self.root / "ag_idle_warn"
+            (ag_dir / "conversations").mkdir(parents=True, exist_ok=True)
+            cfg_p = self.root / "idle_cfg.json"
+            st_p = self.root / "idle_st.json"
+            cfg_p.write_text(
+                json.dumps(
+                    {
+                        "server_url": "http://127.0.0.1:1",
+                        "group_token": "g",
+                        "user_id": "owner",
+                        "antigravity_dir": str(ag_dir),
+                        "allowed_account_emails": ["owner.demo@example.com"],
+                        "quota_auto_sync": {"enabled": False, "mgy_url": "http://127.0.0.1:1"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cli = client_agent.QuotaClient(config_path=cfg_p, state_path=st_p)
+            # 无任何变动会话时，即便 LS 不可达也不应发出告警
+            r_idle = cli.sync_once(send_heartbeat=False)
+            self.assertEqual(cli.state["account_filter"]["decision"], "defer_unknown")
+            self.assertEqual(cli.state.get("last_schema_warning"), "")
+
+            # 写入一个新会话但 LS 仍不可达 -> 触发告警并暂缓
+            db_p = ag_dir / "conversations" / "c-new.db"
+            con = sqlite3.connect(str(db_p))
+            con.execute("CREATE TABLE steps (idx INTEGER PRIMARY KEY, metadata BLOB)")
+            con.execute("CREATE TABLE gen_metadata (idx INTEGER PRIMARY KEY, data BLOB)")
+            con.execute("INSERT INTO steps VALUES (1, ?)", (_build_step_meta(int(time.time())),))
+            con.execute("INSERT INTO gen_metadata VALUES (0, ?)", (_build_gen_metadata(1000, 0, 500, 0, "gemini-4-neon", enum_id=1532, step_idx=1),))
+            con.commit()
+            con.close()
+
+            cli.sync_once(send_heartbeat=False)
+            self.assertIn("暂未检测到当前登录邮箱", cli.state.get("last_schema_warning", ""))
+
+            # 模拟已存在旧警告且当前无新变动文件（先删掉未扫描文件模拟 scanned==0），LS 恢复后旧警告必须立刻清空
+            db_p.unlink()
+            state_box["ls_down"] = False
+            cli.sync_once(send_heartbeat=False)
+            self.assertEqual(cli.state["account_filter"]["decision"], "allow")
+            self.assertEqual(cli.state.get("last_schema_warning"), "")
+        finally:
+            if old_addr is not None:
+                os.environ["ANTIGRAVITY_LS_ADDRESS"] = old_addr
+            else:
+                os.environ.pop("ANTIGRAVITY_LS_ADDRESS", None)
+            if old_tok is not None:
+                os.environ["ANTIGRAVITY_CSRF_TOKEN"] = old_tok
+            else:
+                os.environ.pop("ANTIGRAVITY_CSRF_TOKEN", None)
+            ls_httpd.shutdown()
+            ls_httpd.server_close()
+
+
+class TestV2BillingAndHints(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.cfg_path = self.root / "server_config.json"
+        self.db_path = self.root / "billing.db"
+        cfg = _make_base_config()
+        cfg["currency"] = "HKD"
+        cfg["fee_currency"] = "CNY"
+        cfg["monthly_bill_amount"] = 799.0
+        cfg["exchange_rate_cny"] = 0.92  # 735.08 CNY
+        cfg["billing_mode"] = "shares_residual"
+        cfg["fixed_seat_per_member"] = 75.0
+        cfg["floating_unit_price_cap"] = 1.0
+        cfg["colab_buyout"] = {"owner_user_id": "member_a", "mode": "fixed", "fixed_amount": 25.0, "percent": 0.0}
+        cfg["cloud_credit_claims"] = []
+        cfg["members"] = [
+            {"user_id": "owner", "display_name": "车长", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_a", "display_name": "成员A", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_c", "display_name": "成员C", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_b", "display_name": "成员B", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_d", "display_name": "成员D", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "seat_user", "display_name": "仅坑位成员", "exempt_fixed_seat": False, "seat_only": True},
+        ]
+        self.cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        self.store = server.QuotaPoolStore(config_path=self.cfg_path, db_path=self.db_path)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_v2_quiet_month_cap_and_seat_only_isolation(self):
+        # 6 人 5x: 总账单 735.08, Colab 25, 固定坑位 6*75=450, 反重力池 = 260.08
+        # 冷清月: 仅 member_b 用 $10 (3.3333M neon input -> $10), owner 用 $5
+        now = 1797480000  # 2026-12-17 12:00 +08:00
+        self.store.ingest_report(
+            {
+                "user_id": "member_b",
+                "device_id": "dev-memb",
+                "events": [
+                    {"event_id": "q-memb-1", "timestamp": now, "model_name": "gemini-4-neon", "output_tokens": 666_667},
+                ],
+            }
+        )
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "dev-owner",
+                "events": [
+                    {"event_id": "q-owner-1", "timestamp": now + 10, "model_name": "gemini-4-neon", "output_tokens": 333_333},
+                ],
+            }
+        )
+        month = server.ts_to_month_date(now, server.get_tz(self.store.load_config()))[0]
+        dash = self.store.build_dashboard(month=month, now=now + 60)
+        b = dash["billing"]
+        self.assertTrue(b["floating_cap_triggered"])
+        self.assertAlmostEqual(b["floating_pool_amount"], 260.08, places=2)
+        self.assertAlmostEqual(b["effective_unit_price"], 1.0, places=2)
+        self.assertEqual(b["active_pool_member_count"], 5)
+        self.assertEqual(b["seat_only_member_count"], 1)
+        self.assertEqual(b["seat_member_count"], 6)
+        self.assertIn("model_pricing", dash)
+        self.assertGreaterEqual(len(dash["model_pricing"]["rules"]), 3)
+        self.assertAlmostEqual(b["floating_usage_total"], 15.0, places=2)
+        self.assertAlmostEqual(b["floating_residual_pool"], 245.08, places=2)
+
+        by_u = {m["user_id"]: m for m in dash["members"]}
+        # seat_user 仅坑位：严格锁定 75.00，不参与闲置均摊
+        self.assertTrue(by_u["seat_user"]["seat_only"])
+        self.assertAlmostEqual(by_u["seat_user"]["total_cny"], 75.0, places=2)
+        self.assertAlmostEqual(by_u["seat_user"]["residual_floating_fee"], 0.0, places=2)
+        # 5 位反重力成员均摊 245.08 / 5 = 49.016
+        self.assertAlmostEqual(by_u["member_b"]["usage_floating_fee"], 10.0, places=2)
+        self.assertAlmostEqual(by_u["member_b"]["residual_floating_fee"], 49.02, places=2)
+        self.assertAlmostEqual(by_u["member_b"]["total_cny"], 134.02, places=2)
+        self.assertAlmostEqual(by_u["owner"]["total_cny"], 129.02, places=2)
+        self.assertAlmostEqual(by_u["member_a"]["total_cny"], 149.02, places=2)  # 75 + 25 Colab + 49.02
+        self.assertAlmostEqual(by_u["member_c"]["total_cny"], 124.02, places=2)
+        # 总账单守恒
+        self.assertAlmostEqual(sum(m["total_cny"] for m in dash["members"]), 735.08, places=1)
+        # seat_user 不应出现在未接入设备监控列表中
+        unconn_ids = {x["user_id"] for x in dash["monitoring"]["unconnected_members"]}
+        self.assertNotIn("seat_user", unconn_ids)
+        self.assertIn("member_c", unconn_ids)
+        # 微信账单包含关键透明拆分文案
+        self.assertIn("[仅坑位] 仅坑位成员", dash["wechat_bill_text"])
+        self.assertIn("闲置均摊", dash["wechat_bill_text"])
+
+    def test_v2_active_month_full_load_switches_to_pure_usage(self):
+        # 活跃月：全组消费 $520.16（超过 $260.08 满载线）→ 闲置残差归 0，折合单价降至 ¥0.50/$1
+        now = 1797480000
+        # gemini-4-neon output $15/1M: 1M output = $15
+        # member_b: $300 (20M output), owner: $220.16 (~14.677333M output)
+        self.store.ingest_report(
+            {
+                "user_id": "member_b",
+                "device_id": "dev-memb",
+                "events": [{"event_id": "a-memb", "timestamp": now, "model_name": "gemini-4-neon", "output_tokens": 20_000_000}],
+            }
+        )
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "dev-owner",
+                "events": [{"event_id": "a-owner", "timestamp": now + 10, "model_name": "gemini-4-neon", "output_tokens": 14_677_333}],
+            }
+        )
+        month = server.ts_to_month_date(now, server.get_tz(self.store.load_config()))[0]
+        dash = self.store.build_dashboard(month=month, now=now + 60)
+        b = dash["billing"]
+        self.assertFalse(b["floating_cap_triggered"])
+        self.assertAlmostEqual(b["floating_residual_pool"], 0.0, places=2)
+        self.assertAlmostEqual(b["floating_activation_pct"], 100.0, places=1)
+        self.assertAlmostEqual(b["effective_unit_price"], 0.50, places=2)
+        self.assertLess(b["official_discount_fold"], 1.0)  # 约 0.7 折
+
+        by_u = {m["user_id"]: m for m in dash["members"]}
+        self.assertAlmostEqual(by_u["member_b"]["floating_fee"], 150.0, places=1)
+        self.assertAlmostEqual(by_u["owner"]["floating_fee"], 110.08, places=1)
+        # 没用的反重力成员在活跃月按量费直接为 0
+        self.assertAlmostEqual(by_u["member_c"]["total_cny"], 75.0, places=2)
+        self.assertAlmostEqual(by_u["seat_user"]["total_cny"], 75.0, places=2)
+        self.assertAlmostEqual(by_u["member_a"]["total_cny"], 100.0, places=2)  # 75 + 25 Colab
+
+    def test_v2_zero_usage_residual_excludes_seat_only(self):
+        now = 1797480000
+        month = server.ts_to_month_date(now, server.get_tz(self.store.load_config()))[0]
+        dash = self.store.build_dashboard(month=month, now=now + 60)
+        by_u = {m["user_id"]: m for m in dash["members"]}
+        # 全员 $0 时，seat_user 依然锁定 75.00，其余 5 人均摊 260.08 / 5 = 52.016
+        self.assertAlmostEqual(by_u["seat_user"]["total_cny"], 75.0, places=2)
+        self.assertAlmostEqual(by_u["member_c"]["residual_floating_fee"], 52.02, places=2)
+        self.assertAlmostEqual(sum(m["total_cny"] for m in dash["members"]), 735.08, places=1)
+
+    def test_v2_five_hour_clearance_and_off_peak_hints(self):
+        # 5h 容量 = 30 * 5 = $150; 消耗 $90 -> 占 60%（50%~75% 之间），剩余 40% >= 35%
+        # 1) 白天 12:00，距刷新 4.5h -> 常规告警 (status='warn', severity='warning')
+        day_start = 1797480000  # 2026-12-17 12:00 +08:00
+        self.store.ingest_report(
+            {
+                "user_id": "member_b",
+                "device_id": "dev-memb",
+                "events": [{"event_id": "h-day", "timestamp": day_start, "model_name": "gemini-4-neon", "output_tokens": 6_000_000}],
+            }
+        )
+        month = server.ts_to_month_date(day_start, server.get_tz(self.store.load_config()))[0]
+        d_norm = self.store.build_dashboard(month=month, now=day_start + 1800)
+        self.assertEqual(d_norm["quota"]["five_hour"]["smart_hint"]["mode"], "normal")
+        self.assertEqual(d_norm["quota"]["member_5h_usage"]["member_b"]["status"], "warn")
+        self.assertTrue(any(a["code"] == "member_5h_warn_member_b" and a["severity"] == "warning" for a in d_norm["alerts"]))
+
+        # 2) 同一轮距 5h 刷新仅剩 30 分钟（4.5h 后），余量 40% >= 35% -> 触发清仓模式 (clearance) 且 50~75% 降级为 info
+        d_clear = self.store.build_dashboard(month=month, now=day_start + 4 * 3600 + 1800)
+        self.assertEqual(d_clear["quota"]["five_hour"]["smart_hint"]["mode"], "clearance")
+        self.assertTrue(d_clear["quota"]["five_hour"]["smart_hint"]["relaxed_50"])
+        self.assertEqual(d_clear["quota"]["member_5h_usage"]["member_b"]["status"], "relaxed")
+        self.assertTrue(any(a["code"] == "member_5h_relaxed_member_b" and a["severity"] == "info" for a in d_clear["alerts"]))
+
+        # 3) 凌晨 03:00 闲时错峰 -> 触发 off_peak
+        night_start = day_start + 15 * 3600  # 次日 03:00 +08:00
+        self.store.ingest_report(
+            {
+                "user_id": "owner",
+                "device_id": "dev-owner",
+                "events": [{"event_id": "h-night", "timestamp": night_start, "model_name": "gemini-4-neon", "output_tokens": 6_000_000}],
+            }
+        )
+        d_night = self.store.build_dashboard(month=month, now=night_start + 600)
+        self.assertEqual(d_night["quota"]["five_hour"]["smart_hint"]["mode"], "off_peak")
+        self.assertEqual(d_night["quota"]["member_5h_usage"]["owner"]["status"], "relaxed")
+
+    def test_v2_version_consistency_guard(self):
+        import re
+
+        expected = server.SERVER_VERSION
+        self.assertEqual(expected, "2.0.1")
+        self.assertEqual(client_agent.CLIENT_VERSION, expected)
+
+        mcp_text = (POOL_DIR / "plugin" / "mcp_server.py").read_text(encoding="utf-8")
+        m_mcp = re.search(r'SERVER_VERSION\s*=\s*"([^"]+)"', mcp_text)
+        self.assertIsNotNone(m_mcp)
+        self.assertEqual(m_mcp.group(1), expected)
+
+        pj = json.loads((POOL_DIR / "plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(pj["version"], expected)
+
+        panel_text = (POOL_DIR / "plugin" / "ui" / "panel.html").read_text(encoding="utf-8")
+        self.assertIn(f"const UI_VER = '{expected}';", panel_text)
+        self.assertIn(f"version: '{expected}'", panel_text)
+
+
+class EmailIdentityAndQuotaSyncTests(unittest.TestCase):
+    """v2.0.1: 邮箱唯一 ID、水位同步双校验与白名单新增一次性补传。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        self.cfg_path = self.root / "server_config.json"
+        self.db_path = self.root / "billing.db"
+        cfg = json.loads((POOL_DIR / "server_config.json").read_text(encoding="utf-8"))
+        cfg["group_token"] = "g-tok"
+        cfg["admin_password"] = "a-pwd"
+        cfg["billing_start_ts"] = 1797440400  # 2026-12-17 01:00:00 +08:00
+        cfg["quota_pool"]["allowed_account_emails"] = [
+            "owner@example.com",
+            "member_a@example.com",
+            "member_b@example.com",
+            "member_c@example.com",
+        ]
+        cfg["quota_pool"]["quota_sync_allowed_emails"] = ["owner@example.com"]
+        cfg["members"] = [
+            {"user_id": "owner@example.com", "display_name": "车长", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_a@example.com", "display_name": "成员A", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_b@example.com", "display_name": "成员B", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "member_c@example.com", "display_name": "成员C", "exempt_fixed_seat": False, "seat_only": False},
+            {"user_id": "seat_user", "display_name": "仅坑位成员", "exempt_fixed_seat": False, "seat_only": True},
+        ]
+        self.cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+        self.store = server.QuotaPoolStore(
+            config_path=self.cfg_path,
+            db_path=self.db_path,
+            index_path=POOL_DIR / "index.html",
+            client_path=POOL_DIR / "client_agent.py",
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_email_overrides_device_binding_and_rejects_personal(self):
+        ts = 1797450000
+        # 1) 设备原本绑定给 owner@example.com
+        self.store.ingest_report({
+            "user_id": "owner@example.com",
+            "account_email": "owner@example.com",
+            "device_id": "shared-pc",
+            "device_name": "SharedPC",
+            "events": [{"event_id": "e1", "timestamp": ts, "model_name": "gemini-4-neon", "input_tokens": 1_000_000}],
+        })
+        self.store.bind_device("shared-pc", "owner@example.com")
+
+        # 2) 同一台电脑切到 member_b@example.com（手填 user_id 仍是旧的 MemberB_Legacy，且带大写）
+        r2 = self.store.ingest_report({
+            "user_id": "MemberB_Legacy",
+            "account_email": "Member_B@example.com",
+            "device_id": "shared-pc",
+            "events": [
+                {"event_id": "e2", "timestamp": ts + 10, "model_name": "gemini-4-neon", "input_tokens": 1_000_000},
+                # 混入一条离线队列里非白名单个人号事件 -> 必须被服务端跳过
+                {"event_id": "e3", "timestamp": ts + 20, "model_name": "gemini-4-neon", "input_tokens": 1_000_000, "account_email": "personal@example.com"},
+            ],
+        })
+        self.assertEqual(r2["inserted"], 1)
+        self.assertEqual(r2["skipped"], 1)
+        self.assertEqual(r2["assigned_user_id"], "member_b@example.com")
+
+        # 3) 个人号心跳不得污染成员表或设备归属
+        r3 = self.store.ingest_report({
+            "user_id": "owner@example.com",
+            "account_email": "personal@example.com",
+            "device_id": "shared-pc",
+            "events": [],
+        })
+        self.assertEqual(r3["assigned_user_id"], "owner@example.com")
+
+        dash = self.store.build_dashboard(month="2026-12", now=ts + 100)
+        by_u = {m["user_id"]: m for m in dash["members"]}
+        self.assertNotIn("personal@example.com", by_u)
+        self.assertNotIn("MemberB_Legacy", by_u)
+        self.assertEqual(by_u["owner@example.com"]["calls"], 1)
+        self.assertEqual(by_u["member_b@example.com"]["calls"], 1)
+
+    def test_quota_sync_strict_email_guard_server_and_client(self):
+        # 1) Server-side: ingest_report ignores quota_remaining_pct from non-owner email
+        self.store.ingest_report({
+            "user_id": "member_b@example.com",
+            "account_email": "member_b@example.com",
+            "device_id": "dev-memb",
+            "quota_remaining_pct": {"5h": 12.0, "weekly": 34.0},
+            "events": [],
+        })
+        with self.store._connect() as conn:
+            cnt = conn.execute("SELECT COUNT(*) FROM quota_anchors").fetchone()[0]
+        self.assertEqual(cnt, 0)
+
+        # 2) Server-side HTTP: /api/quota/calibrate & /api/quota/reset block non-owner group token
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.make_handler(self.store))
+        port = httpd.server_address[1]
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            def post(path, body, hdrs):
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}{path}",
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={"Content-Type": "application/json", **hdrs},
+                    method="POST",
+                )
+                return urllib.request.urlopen(req, timeout=5)
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                post("/api/quota/calibrate", {"pct_5h": 50, "user_id": "member_b@example.com", "account_email": "member_b@example.com"}, {"X-Group-Token": "g-tok"})
+            self.assertEqual(ctx.exception.code, 403)
+            ctx.exception.close()
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                post("/api/quota/reset", {"window": "5h", "confirm_text": "确认", "account_email": "other@example.com"}, {"X-Group-Token": "g-tok"})
+            self.assertEqual(ctx.exception.code, 403)
+            ctx.exception.close()
+
+            # owner@example.com succeeds
+            with post("/api/quota/calibrate", {"pct_5h": 88, "user_id": "owner@example.com", "account_email": "owner@example.com"}, {"X-Group-Token": "g-tok"}) as resp:
+                self.assertEqual(resp.status, 200)
+
+            # 3) Client-side sync_official_quota double check (mgy email AND LS email must both match owner)
+            ccfg = self.root / "client_config.json"
+            cstate = self.root / "state.json"
+            ccfg.write_text(json.dumps({
+                "server_url": f"http://127.0.0.1:{port}",
+                "group_token": "g-tok",
+                "user_id": "owner@example.com",
+                "quota_auto_sync": {"enabled": True},
+            }), encoding="utf-8")
+            cli = client_agent.QuotaClient(ccfg, cstate)
+            cli.state["server_quota_sync_allowed_emails"] = ["owner@example.com"]
+
+            snap_box = {"email": "owner@example.com", "5h": {"pct": 80.0, "reset_time": "", "reset_at_ts": 0, "reset_friendly": ""}, "weekly": None, "source": "mgy"}
+            ls_box = {"email": "personal@example.com"}
+
+            with unittest.mock.patch.object(cli, "_fetch_mgy_gemini_quotas", side_effect=lambda *a, **kw: dict(snap_box)), \
+                 unittest.mock.patch.object(client_agent, "_detect_ls_email_from_roots", side_effect=lambda *a, **kw: (ls_box["email"], "ls")):
+                # LS logged into personal account -> blocked even though mgy shows owner!
+                res1 = cli.sync_official_quota(force=True)
+                self.assertEqual(res1["skipped"], "quota_sync_account_mismatch")
+
+                # LS empty (not detected) -> fail-closed!
+                ls_box["email"] = ""
+                res2 = cli.sync_official_quota(force=True)
+                self.assertEqual(res2["skipped"], "quota_sync_account_mismatch")
+
+                # Both match owner, but mgy shows member_b -> blocked!
+                ls_box["email"] = "owner@example.com"
+                snap_box["email"] = "member_b@example.com"
+                res3 = cli.sync_official_quota(force=True)
+                self.assertEqual(res3["skipped"], "quota_sync_account_mismatch")
+
+                # Both match owner -> allowed & calibrates!
+                snap_box["email"] = "owner@example.com"
+                res4 = cli.sync_official_quota(force=True)
+                self.assertEqual(res4["action"], "calibrate")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_allowlist_expansion_and_backfill_rewind_once(self):
+        # 模拟 MemberB_Legacy 之前在旧白名单下被 skip_other 跳过了今天 01:00 后的会话
+        agy_dir = self.root / "agy_app"
+        tr_dir = agy_dir / "brain" / "sess-memb-1" / ".system_generated" / "logs"
+        tr_dir.mkdir(parents=True)
+        tr_file = tr_dir / "transcript.jsonl"
+        now_ts = int(time.time())
+        start_ts = now_ts - 3600
+        old_ts = now_ts - 7200
+        tr_file.write_text("dummy\n", encoding="utf-8")
+
+        ccfg = self.root / "memb_cfg.json"
+        cstate = self.root / "memb_state.json"
+        ccfg.write_text(json.dumps({
+            "server_url": "http://127.0.0.1:1",
+            "group_token": "g-tok",
+            "user_id": "MemberB_Legacy",
+            "antigravity_dirs": [str(agy_dir)],
+        }), encoding="utf-8")
+        cstate.write_text(json.dumps({
+            "device_id": "dev-memb-1",
+            "server_allowed_account_emails": ["owner@example.com"],
+            "files": {"dir0:sess-memb-1": {"max_turn_index": 5, "sig": "old"}},
+            "pending_events": [],
+            "last_statuses": {},
+            "account_filter": {},
+        }), encoding="utf-8")
+
+        cli = client_agent.QuotaClient(ccfg, cstate)
+        uploaded = []
+
+        def fake_parse(cid, db_p, transcript_path=None):
+            return ([
+                {"turn_index": 0, "timestamp": old_ts, "model_name": "gemini-4-neon", "model_enum": 1532, "input_tokens": 1000, "cached_tokens": 0, "thinking_tokens": 0, "output_tokens": 100, "parser_mode": "db"},
+                {"turn_index": 1, "timestamp": now_ts - 60, "model_name": "gemini-4-neon", "model_enum": 1532, "input_tokens": 2000, "cached_tokens": 0, "thinking_tokens": 0, "output_tokens": 200, "parser_mode": "db"},
+            ], "db", "")
+
+        def fake_http(method, path, body=None, **kw):
+            if path == "/api/report":
+                evs = list((body or {}).get("events") or [])
+                uploaded.extend(evs)
+                return {
+                    "ok": True,
+                    "inserted": len(evs),
+                    "duplicated": 0,
+                    "skipped": 0,
+                    "server_ts": now_ts,
+                    "billing_start_ts": start_ts,
+                    "assigned_user_id": "member_b@example.com",
+                    "allowed_account_emails": ["owner@example.com", "member_b@example.com"],
+                    "quota_sync_allowed_emails": ["owner@example.com"],
+                    "latest_client_version": client_agent.CLIENT_VERSION,
+                }
+            return {"ok": True}
+
+        with unittest.mock.patch.object(cli, "detect_current_account_email", return_value=("member_b@example.com", "ls")), \
+             unittest.mock.patch.object(cli, "_parse_session", side_effect=fake_parse), \
+             unittest.mock.patch.object(cli, "_http_json", side_effect=fake_http):
+            res = cli.sync_once(respect_debounce=False, send_heartbeat=True)
+            self.assertTrue(res["ok"])
+            self.assertEqual(len(uploaded), 2)
+            self.assertTrue(all(e["user_id"] == "member_b@example.com" for e in uploaded))
+            self.assertTrue(all(e["account_email"] == "member_b@example.com" for e in uploaded))
+            self.assertIn(f"member_b@example.com:{start_ts}", cli.state["allowlist_rewound_keys"])
+
+            # 第二次同步不应再次回退重复补传
+            uploaded.clear()
+            res2 = cli.sync_once(respect_debounce=False, send_heartbeat=True)
+            self.assertTrue(res2["ok"])
+            self.assertEqual(len(uploaded), 0)
+
+    def test_dashboard_exposes_public_pricing_and_web_rules_section(self):
+        dash = self.store.build_dashboard()
+        self.assertIn("model_pricing", dash)
+        mp = dash["model_pricing"]
+        self.assertIn("default_gemini_fallback", mp)
+        self.assertGreaterEqual(len(mp["rules"]), 3)
+        self.assertIn("off_peak_start_hour", dash["quota"])
+        self.assertIn("clearance_before_reset_min", dash["quota"])
+        self.assertIn("seat_member_count", dash["billing"])
+        self.assertIn("usd_ref_in_fee_cur", dash["billing"])
+
+        html_text = (POOL_DIR / "index.html").read_text(encoding="utf-8")
+        for marker in ("billingRulesSection", "btnRules", "btnJumpRules", "simMyUsd", "rulesPricingBody"):
+            self.assertIn(marker, html_text)
 
 
 if __name__ == "__main__":

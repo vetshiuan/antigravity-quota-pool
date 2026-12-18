@@ -2,14 +2,17 @@
   "group_token": "CHANGE_ME_GROUP_TOKEN",
   "admin_password": "CHANGE_ME_ADMIN_PASSWORD",
   "timezone_offset_hours": 8,
-  "currency": "USD",
-  "monthly_bill_amount": 199.99,
-  "exchange_rate_cny": 7.25,
+  "currency": "HKD",
+  "fee_currency": "CNY",
+  "plan_profile": "ultra_5x",
+  "billing_start_ts": 0,
+  "monthly_bill_amount": 799.0,
+  "exchange_rate_cny": 0.92,
   "colab_buyout": {
     "owner_user_id": "owner",
-    "mode": "percent",
-    "percent": 22.5,
-    "fixed_amount": 0.0
+    "mode": "fixed",
+    "percent": 0.0,
+    "fixed_amount": 25.0
   },
   "cloud_credit_claims": [
     {
@@ -18,14 +21,41 @@
       "note": "可选 Cloud 抵扣金认领"
     }
   ],
-  "billing_mode": "ratio",
-  "fixed_seat_per_member": 100.0,
+  "billing_mode": "shares_residual",
+  "fixed_seat_per_member": 75.0,
+  "floating_unit_price_cap": 1.0,
   "share_unit_price": 50.0,
   "fixed_seat_pool_ratio": 0.30,
   "floating_pool_ratio": 0.70,
+  "plan_presets": {
+    "ultra_5x": {
+      "label": "AI Ultra 5x (799 HKD)",
+      "currency": "HKD",
+      "monthly_bill_amount": 799.0,
+      "billing_mode": "shares_residual",
+      "fee_currency": "CNY",
+      "fixed_seat_per_member": 75.0,
+      "floating_unit_price_cap": 1.0,
+      "colab_fixed_amount": 25.0,
+      "tier_name": "Google AI Ultra 5x",
+      "tier_multiplier": 5.0
+    },
+    "ultra_20x": {
+      "label": "AI Ultra 20x (1588 HKD)",
+      "currency": "HKD",
+      "monthly_bill_amount": 1588.0,
+      "billing_mode": "shares_residual",
+      "fee_currency": "CNY",
+      "fixed_seat_per_member": 100.0,
+      "floating_unit_price_cap": 1.0,
+      "colab_fixed_amount": 50.0,
+      "tier_name": "Google AI Ultra 20x",
+      "tier_multiplier": 20.0
+    }
+  },
   "quota_pool": {
-    "tier_name": "AI Pro 1x (试跑锚定，上车改为 Ultra 20x)",
-    "tier_multiplier": 1.0,
+    "tier_name": "Google AI Ultra 5x",
+    "tier_multiplier": 5.0,
     "pro_baseline_5h_usd": 30.0,
     "pro_baseline_weekly_usd": 131.5,
     "lock_capacity_to_admin": true,
@@ -33,24 +63,40 @@
     "allow_member_calibrate": true,
     "member_5h_warn_pct": 50.0,
     "member_5h_limit_pct": 75.0,
+    "off_peak_start_hour": 1,
+    "off_peak_end_hour": 8,
+    "clearance_before_reset_min": 60,
+    "clearance_min_remaining_pct": 35.0,
     "missing_report_drop_threshold_pct": 15.0,
-    "device_offline_warn_hours": 48
+    "device_offline_warn_hours": 48,
+    "allowed_account_emails": [],
+    "quota_sync_allowed_emails": []
+  },
+  "shared_title_translate": {
+    "enabled": false,
+    "provider": "siliconflow",
+    "api_base": "https://api.siliconflow.cn/v1",
+    "api_key": "",
+    "model": "deepseek-ai/DeepSeek-V3.2"
   },
   "members": [
     {
       "user_id": "owner",
       "display_name": "车长",
-      "exempt_fixed_seat": false
+      "exempt_fixed_seat": false,
+      "seat_only": false
     },
     {
       "user_id": "member_a",
       "display_name": "群友A",
-      "exempt_fixed_seat": false
+      "exempt_fixed_seat": false,
+      "seat_only": false
     },
     {
       "user_id": "member_b",
-      "display_name": "群友B",
-      "exempt_fixed_seat": false
+      "display_name": "群友B(仅坑位示例)",
+      "exempt_fixed_seat": false,
+      "seat_only": true
     }
   ],
   "model_pricing": {

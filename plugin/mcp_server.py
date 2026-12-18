@@ -53,7 +53,7 @@ except ImportError:
     title_translator = None
 
 SERVER_NAME = "ag-quota-pool"
-SERVER_VERSION = "1.4.4"
+SERVER_VERSION = "2.0.1"
 APP_URI = "ui://ag-quota-pool/panel.html"
 APP_MIME = "text/html;profile=mcp-app"
 PANEL_HTML_PATH = PLUGIN_ROOT / "ui" / "panel.html"
@@ -425,6 +425,7 @@ class QuotaPoolMCPServer:
                             tt_mod.translate_recent(
                                 config_path=self.config_path,
                                 state_path=self.title_state_path,
+                                app_data_dir=self._resolve_app_data_dir(),
                                 limit=3,
                             )
                         except Exception as exc:
@@ -481,21 +482,42 @@ class QuotaPoolMCPServer:
             "fetched_ts": int(time.time()),
         }
 
+    def _resolve_app_data_dir(self):
+        try:
+            if self.data_dir.parent.name == "plugin_data" and self.data_dir.parent.parent.is_dir():
+                return self.data_dir.parent.parent
+        except Exception:
+            pass
+        return None
+
     def _build_title_translate_status(self) -> dict:
         if title_translator is None:
             return {"available": False, "enabled": False}
         cfg = title_translator.load_title_config(self.config_path)
         st = title_translator._load_state(self.title_state_path)
+        ls_addr, ls_tok = title_translator.resolve_ls_credentials(app_data_dir=self._resolve_app_data_dir())
+        shared_info = {}
+        try:
+            cli = self._get_client()
+            if cli and isinstance(cli.state, dict):
+                shared_info = dict(cli.state.get("server_shared_title_translate") or {})
+        except Exception:
+            shared_info = {}
+        has_local_key = bool(cfg.get("api_key"))
+        shared_avail = bool(shared_info.get("available"))
         return {
             "available": True,
             "enabled": bool(cfg.get("enabled", False)),
             "provider": cfg.get("provider", "siliconflow"),
             "api_base": cfg.get("api_base", title_translator.DEFAULT_TITLE_CONFIG["api_base"]),
             "model": cfg.get("model", title_translator.DEFAULT_TITLE_CONFIG["model"]),
-            "has_api_key": bool(cfg.get("api_key")),
+            "has_api_key": has_local_key,
             "api_key_masked": title_translator.mask_api_key(cfg.get("api_key", "")),
+            "shared_available": shared_avail,
+            "shared_model": str(shared_info.get("model") or ""),
+            "using_shared": (not has_local_key) and shared_avail,
             "last_run": st.get("last_run") or {},
-            "ls_ready": bool(os.environ.get("ANTIGRAVITY_LS_ADDRESS") and os.environ.get("ANTIGRAVITY_CSRF_TOKEN")),
+            "ls_ready": bool(ls_addr and ls_tok),
         }
 
     def _tools_list(self) -> list:
@@ -955,6 +977,7 @@ class QuotaPoolMCPServer:
                 res = title_translator.translate_batch(
                     config_path=self.config_path,
                     state_path=self.title_state_path,
+                    app_data_dir=self._resolve_app_data_dir(),
                     dry_run=bool(args.get("dry_run", False)),
                     limit=int(args.get("limit") or 0),
                 )
@@ -971,9 +994,15 @@ class QuotaPoolMCPServer:
                     "isError": not bool(res.get("ok", False)),
                 }
             except Exception as exc:
+                err_txt = str(exc)
+                try:
+                    payload = self.build_panel_payload(trigger_sync=False)
+                except Exception:
+                    payload = {"ok": False, "error": err_txt}
+                payload["title_batch_result"] = {"ok": False, "error": err_txt}
                 return {
-                    "content": [{"type": "text", "text": f"批量翻译失败: {exc}"}],
-                    "structuredContent": {"ok": False, "error": str(exc)},
+                    "content": [{"type": "text", "text": f"批量翻译失败: {err_txt}"}],
+                    "structuredContent": payload,
                     "isError": True,
                 }
 
