@@ -86,6 +86,9 @@ def publish_to_remote(ssh_host: str = "", remote_dir: str = "/opt/ag-quota-pool"
             (RELEASE_DIR / "bundle.zip", "plugin_release/bundle.zip", 0o644, False),
             (RELEASE_DIR / "manifest.json", "plugin_release/manifest.json", 0o644, False),
         ]
+        bg_asset = POOL_DIR / "assets" / "neon-gta6-skyline.jpg"
+        if bg_asset.is_file():
+            uploads.append((bg_asset, "assets/neon-gta6-skyline.jpg", 0o644, False))
         for src, arcname, mode, normalize_lf in uploads:
             data = src.read_bytes()
             if normalize_lf:
@@ -96,7 +99,7 @@ def publish_to_remote(ssh_host: str = "", remote_dir: str = "/opt/ag-quota-pool"
             tf.addfile(info, io.BytesIO(data))
 
     remote_cmd = (
-        f"mkdir -p {remote_dir}/plugin_release && "
+        f"mkdir -p {remote_dir}/plugin_release {remote_dir}/assets && "
         f"tar xf - -C {remote_dir} && "
         "systemctl restart ag-quota-pool && sleep 1 && "
         "systemctl is-active ag-quota-pool && curl -fsS http://127.0.0.1:8765/health && echo ''"

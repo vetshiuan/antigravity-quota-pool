@@ -52,7 +52,7 @@ def _force_utf8_stdio():
 
 _force_utf8_stdio()
 
-CLIENT_VERSION = "2.0.1"
+CLIENT_VERSION = "2.0.2"
 BASE_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = BASE_DIR / "client_config.json"
 DEFAULT_STATE_PATH = BASE_DIR / "state.json"

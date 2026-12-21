@@ -32,7 +32,7 @@ from urllib.parse import parse_qs, urlparse
 import urllib.error
 import urllib.request
 
-SERVER_VERSION = "2.0.1"
+SERVER_VERSION = "2.0.2"
 BASE_DIR = pathlib.Path(__file__).resolve().parent
 DEFAULT_CONFIG_PATH = BASE_DIR / "server_config.json"
 DEFAULT_DB_PATH = BASE_DIR / "billing.db"
@@ -3048,14 +3048,65 @@ def make_handler(store: QuotaPoolStore):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
             if extra_headers:
+                if "Cache-Control" not in extra_headers:
+                    self.send_header("Cache-Control", "no-store")
                 for k, v in extra_headers.items():
                     self.send_header(k, v)
+            else:
+                self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             if send_body:
                 self.wfile.write(body)
+
+        def _handle_static_asset(self, path: str, head_only: bool = False):
+            static_whitelist = {
+                "/neon-gta6-skyline.jpg": ("neon-gta6-skyline.jpg", "image/jpeg"),
+            }
+            item = static_whitelist.get(path)
+            if not item:
+                self._send_bytes(
+                    HTTPStatus.NOT_FOUND,
+                    b"not found\n",
+                    "text/plain; charset=utf-8",
+                    send_body=not head_only,
+                )
+                return
+            filename, content_type = item
+            candidates = [
+                store.index_path.parent / "assets" / filename,
+                BASE_DIR / "assets" / filename,
+            ]
+            target = next((p for p in candidates if p.is_file()), None)
+            if not target:
+                self._send_bytes(
+                    HTTPStatus.NOT_FOUND,
+                    b"not found\n",
+                    "text/plain; charset=utf-8",
+                    send_body=not head_only,
+                )
+                return
+            stat = target.stat()
+            etag = f'"{stat.st_size:x}-{int(stat.st_mtime):x}"'
+            inm = (self.headers.get("If-None-Match") or "").strip()
+            headers = {
+                "Cache-Control": "public, max-age=604800",
+                "ETag": etag,
+            }
+            if inm and (inm == etag or inm == "*"):
+                self._send_bytes(HTTPStatus.NOT_MODIFIED, b"", content_type, extra_headers=headers, send_body=False)
+                return
+            if head_only:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(stat.st_size))
+                self.send_header("Cache-Control", headers["Cache-Control"])
+                self.send_header("ETag", etag)
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                return
+            self._send_bytes(HTTPStatus.OK, target.read_bytes(), content_type, extra_headers=headers, send_body=True)
 
         def _handle_sub(self, path: str, head_only: bool = False):
             raw_tok = path[len("/sub/"):]
@@ -3137,6 +3188,9 @@ def make_handler(store: QuotaPoolStore):
             if path.startswith("/sub/"):
                 self._handle_sub(path, head_only=True)
                 return
+            if path == "/neon-gta6-skyline.jpg":
+                self._handle_static_asset(path, head_only=True)
+                return
             self._send_bytes(HTTPStatus.NOT_FOUND, b"", "text/plain; charset=utf-8", send_body=False)
 
         def do_GET(self):
@@ -3149,6 +3203,10 @@ def make_handler(store: QuotaPoolStore):
                     self._send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "index.html 不存在"})
                     return
                 self._send_bytes(HTTPStatus.OK, store.index_path.read_bytes(), "text/html; charset=utf-8")
+                return
+
+            if path == "/neon-gta6-skyline.jpg":
+                self._handle_static_asset(path, head_only=False)
                 return
 
             if path == "/health":

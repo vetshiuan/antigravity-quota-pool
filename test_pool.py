@@ -2652,7 +2652,7 @@ class TestV2BillingAndHints(unittest.TestCase):
         import re
 
         expected = server.SERVER_VERSION
-        self.assertEqual(expected, "2.0.1")
+        self.assertEqual(expected, "2.0.2")
         self.assertEqual(client_agent.CLIENT_VERSION, expected)
 
         mcp_text = (POOL_DIR / "plugin" / "mcp_server.py").read_text(encoding="utf-8")

@@ -53,7 +53,7 @@ except ImportError:
     title_translator = None
 
 SERVER_NAME = "ag-quota-pool"
-SERVER_VERSION = "2.0.1"
+SERVER_VERSION = "2.0.2"
 APP_URI = "ui://ag-quota-pool/panel.html"
 APP_MIME = "text/html;profile=mcp-app"
 PANEL_HTML_PATH = PLUGIN_ROOT / "ui" / "panel.html"
