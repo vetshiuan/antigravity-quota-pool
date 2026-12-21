@@ -133,6 +133,21 @@ class QuotaPoolCoreTests(unittest.TestCase):
         self.assertEqual(r_neon["key"], "gemini-4-neon")
         self.assertAlmostEqual(server.compute_event_usd(1_000_000, 0, 0, r_neon), 3.0, places=6)
 
+        # Gemini without "4" suffix + Helium by name and enum_id 1556
+        r_neon_new = server.resolve_model_pricing("Gemini Neon (High)", 0, cfg)
+        self.assertFalse(r_neon_new["is_fallback"])
+        self.assertEqual(r_neon_new["key"], "gemini-4-neon")
+        self.assertAlmostEqual(server.compute_event_usd(1_000_000, 0, 0, r_neon_new), 3.0, places=6)
+
+        r_helium = server.resolve_model_pricing("Gemini Helium (High)", 0, cfg)
+        self.assertFalse(r_helium["is_fallback"])
+        self.assertEqual(r_helium["key"], "gemini-4-helium")
+        self.assertAlmostEqual(server.compute_event_usd(1_000_000, 1_000_000, 1_000_000, r_helium), 9.075, places=6)
+
+        r_helium_enum = server.resolve_model_pricing("", 1556, cfg)
+        self.assertFalse(r_helium_enum["is_fallback"])
+        self.assertEqual(r_helium_enum["key"], "gemini-4-helium")
+
         # Claude Opus 5.5 must be non-billable ($0)
         r_claude = server.resolve_model_pricing("claude-opus-5-5-medium", 1401, cfg)
         self.assertFalse(r_claude["billable"])

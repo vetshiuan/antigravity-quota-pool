@@ -106,6 +106,7 @@ ag-quota-pool/
    - **务必修改** `group_token`（群访问口令）和 `admin_password`（管理员密码）；
    - 按实际成员名单配置 `members`（`user_id`、`display_name`、`exempt_fixed_seat`）及 `colab_buyout.owner_user_id`；
    - 按需调整 `billing_mode`（`ratio` 或 `shares_residual`）、`monthly_bill_amount`、`exchange_rate_cny` 和 `model_pricing`。
+   - **默认 Gemini 定价表（USD / 1M tokens）**：已兼容带 `4` 与无 `4` 后缀的新旧命名（`Carbon` `$4.0/$0.20/$20.0`、`Neon` `$3.0/$0.15/$15.0` `[1532, 1533]`、`Helium` `$1.50/$0.075/$7.50` `[1556]`、`Hydrogen` `$1.50/$0.075/$7.50` `[1525, 1526, 1528, 1530]`），保留既有 `key` 以兼容历史数据；新增 `Helium` 后避免其误落入 `default_gemini_fallback`（`$3.0/$0.15/$15.0`）。
 
 3. 注册并启动 systemd 服务（参考 [deploy/ag-quota-pool.service](deploy/ag-quota-pool.service)）：
    ```bash

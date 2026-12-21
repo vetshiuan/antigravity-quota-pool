@@ -111,8 +111,8 @@
     "rules": [
       {
         "key": "gemini-4-carbon",
-        "label": "Gemini 4 Carbon",
-        "match": ["gemini-4-carbon", "gemini 4 carbon"],
+        "label": "Gemini Carbon",
+        "match": ["gemini-4-carbon", "gemini 4 carbon", "gemini-carbon", "gemini carbon"],
         "enum_ids": [],
         "billable": true,
         "input_per_1m": 4.0,
@@ -121,8 +121,8 @@
       },
       {
         "key": "gemini-4-neon",
-        "label": "Gemini 4 Neon",
-        "match": ["gemini-4-neon", "gemini 4 neon"],
+        "label": "Gemini Neon",
+        "match": ["gemini-4-neon", "gemini 4 neon", "gemini-neon", "gemini neon"],
         "enum_ids": [1532, 1533],
         "billable": true,
         "input_per_1m": 3.0,
@@ -130,9 +130,19 @@
         "output_per_1m": 15.0
       },
       {
+        "key": "gemini-4-helium",
+        "label": "Gemini Helium",
+        "match": ["gemini-4-helium", "gemini 4 helium", "gemini-helium", "gemini helium"],
+        "enum_ids": [1556],
+        "billable": true,
+        "input_per_1m": 1.5,
+        "cached_per_1m": 0.075,
+        "output_per_1m": 7.5
+      },
+      {
         "key": "gemini-4-hydrogen",
-        "label": "Gemini 4 Hydrogen",
-        "match": ["gemini-4-hydrogen", "gemini 4 hydrogen"],
+        "label": "Gemini Hydrogen",
+        "match": ["gemini-4-hydrogen", "gemini 4 hydrogen", "gemini-hydrogen", "gemini hydrogen"],
         "enum_ids": [1525, 1526, 1528, 1530],
         "billable": true,
         "input_per_1m": 1.5,
